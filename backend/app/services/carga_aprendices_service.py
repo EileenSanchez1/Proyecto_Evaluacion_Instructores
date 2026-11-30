@@ -467,6 +467,169 @@ class _Carga:
             self._error(i, correo, f"{type(e).__name__}: {e}")
 
 
+def _correos_existentes(session: Session, correos: set[str]) -> dict[str, str]:
+    """{correo: motivo} de los correos que ya existen como usuario o aprendiz (1-2 consultas por
+    cada 500 correos, en lugar de 2 consultas por fila)."""
+    from app.models.aprendiz import Aprendiz
+    from app.models.usuario import Usuario
+
+    existentes: dict[str, str] = {}
+    lista = sorted(c for c in correos if c)
+    for inicio in range(0, len(lista), 500):
+        bloque = lista[inicio:inicio + 500]
+        for c in session.exec(select(Aprendiz.correo).where(Aprendiz.correo.in_(bloque))).all():
+            existentes[(c or "").lower()] = "Ya existe un aprendiz con ese correo."
+        for c in session.exec(select(Usuario.correo).where(Usuario.correo.in_(bloque))).all():
+            existentes.setdefault((c or "").lower(), "Ya existe un usuario con ese correo.")
+    return existentes
+
+
+def _hashes_para(cantidad: int, enviar_correo: bool) -> tuple[list[str], list[str | None]]:
+    """
+    (hashes, contraseñas_planas).
+
+    - Si NO se envían correos (caso normal de la carga masiva), la contraseña real
+      se genera después con el botón «Enviar correos» (que crea una nueva). Por eso
+      todas las cuentas reciben el hash de UNA contraseña aleatoria que nadie conoce:
+      un solo cálculo Argon2 en vez de uno por aprendiz (esto era lo que más tardaba).
+    - Si se envían correos, cada aprendiz necesita su propia contraseña: se calculan
+      en paralelo.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.services.aprendiz_service import _generar_password_temporal
+    from app.services.login_service import LoginService
+
+    if cantidad <= 0:
+        return [], []
+    if not enviar_correo:
+        unico = LoginService.hash_password(_generar_password_temporal(24))
+        return [unico] * cantidad, [None] * cantidad
+    planas = [_generar_password_temporal() for _ in range(cantidad)]
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        hashes = list(ex.map(LoginService.hash_password, planas))
+    return hashes, planas
+
+
+def _cargar_por_lotes(
+    session: Session,
+    filas: list[dict[str, str]],
+    carga: "_Carga",
+    enviar_correo: bool,
+) -> list[tuple[int, dict, Any]] | None:
+    """
+    Valida todas las filas e inserta las válidas en UNA transacción.
+    Devuelve la lista de válidas procesadas, o None si la inserción en bloque
+    falló (entonces se reintenta fila por fila).
+    """
+    from app.models.aprendiz import Aprendiz
+    from app.models.usuario import Usuario
+    from app.services.aprendiz_service import (
+        _enviar_credenciales,
+        _periodo_activo,
+        _rol_aprendiz,
+    )
+
+    rol = _rol_aprendiz(session)  # ValueError si no existe → 400 en el router
+
+    datos = [(i, _datos_fila(f)) for i, f in enumerate(filas, start=2)]
+    existentes = _correos_existentes(session, {d["correo"] for _, d in datos})
+    periodos_ok: dict[Any, tuple] = {}
+    vistos: set[str] = set()
+    validas: list[tuple[int, dict, Any, int]] = []
+
+    for i, d in datos:
+        campos = (d["nombre"], d["apellido"], d["correo"])
+        if not any(campos):
+            continue
+        if not all(campos):
+            carga._error(i, d["correo"] or "(sin correo)", MSG_FALTAN_CAMPOS)
+            continue
+        if "@" not in d["correo"] or "." not in d["correo"].split("@")[-1]:
+            carga._error(i, d["correo"], "Correo electrónico inválido.")
+            continue
+        if d["correo"] in existentes:
+            carga.omitidos.append({"fila": i, "correo": d["correo"], "motivo": existentes[d["correo"]]})
+            continue
+        if d["correo"] in vistos:
+            carga.omitidos.append(
+                {"fila": i, "correo": d["correo"], "motivo": "Correo repetido en el archivo."}
+            )
+            continue
+        ficha, error = carga._ficha(d)
+        id_periodo = None
+        if error is None:
+            id_periodo, error = carga._periodo(d)
+        if error is None:
+            if id_periodo not in periodos_ok:
+                try:
+                    periodos_ok[id_periodo] = (_periodo_activo(session, id_periodo), None)
+                except ValueError as e:
+                    periodos_ok[id_periodo] = (None, str(e))
+            id_periodo, error = periodos_ok[id_periodo]
+        if error is not None:
+            carga._error(i, d["correo"], error)
+            continue
+        vistos.add(d["correo"])
+        validas.append((i, d, ficha, id_periodo))
+
+    if not validas:
+        return []
+
+    hashes, planas = _hashes_para(len(validas), enviar_correo)
+    try:
+        usuarios = []
+        for (_, d, _, _), pwd in zip(validas, hashes):
+            u = Usuario(
+                nombre=d["nombre"],
+                apellido=d["apellido"],
+                correo=d["correo"],
+                contrasena=pwd,
+                id_rol=rol.id_rol,
+                activo=True,
+            )
+            session.add(u)
+            usuarios.append(u)
+        session.flush()
+
+        aprendices = []
+        for (_, d, ficha, id_periodo), pwd, u in zip(validas, hashes, usuarios):
+            a = Aprendiz(
+                nombre=d["nombre"],
+                apellido=d["apellido"],
+                correo=d["correo"],
+                contrasena=pwd,
+                id_ficha=ficha.id_ficha,
+                id_periodo=id_periodo,
+                id_usuario=u.id_usuario,
+            )
+            session.add(a)
+            aprendices.append(a)
+        session.commit()
+    except Exception as e:
+        session.rollback()
+        print(f"[CARGA] Inserción en bloque falló ({type(e).__name__}); se reintenta fila por fila.")
+        return None
+
+    for (i, d, ficha, _), a, u, plana in zip(validas, aprendices, usuarios, planas):
+        carga.creados.append({
+            "fila": i,
+            "correo": d["correo"],
+            "id_aprendiz": a.id_aprendiz,
+            "numero_ficha": ficha.numero_ficha,
+        })
+        if enviar_correo and plana:
+            try:
+                if _enviar_credenciales(a, ficha, plana):
+                    u.credenciales_enviadas = True
+                    session.add(u)
+            except Exception as e:
+                print(f"[CARGA] No se pudo enviar correo a {d['correo']}: {type(e).__name__}")
+    if enviar_correo:
+        session.commit()
+    return validas
+
+
 def cargar_desde_filas(
     session: Session,
     filas: list[dict[str, str]],
@@ -478,16 +641,26 @@ def cargar_desde_filas(
     Procesa filas ya parseadas.
     Si id_ficha_forzada se indica, todos los aprendices van a esa ficha
     (útil al subir el reporte dentro del detalle de una ficha).
+
+    Rendimiento: valida todo con pocas consultas e inserta en una sola
+    transacción (antes: ~10 consultas + 1 hash Argon2 por fila, lo que hacía
+    que 40 aprendices tardaran más que el tiempo de espera del navegador).
     """
     fichas = {f.numero_ficha: f for f in session.exec(select(Ficha)).all()}
     ficha_fija = session.get(Ficha, id_ficha_forzada) if id_ficha_forzada else None
     carga = _Carga(session, fichas, ficha_fija, id_periodo_default)
-    for i, fila in enumerate(filas, start=2):
-        carga.procesar(i, fila, enviar_correo)
+
+    resultado_lote = _cargar_por_lotes(session, filas, carga, enviar_correo)
+    if resultado_lote is None:
+        # Respaldo: fila por fila (aísla la fila que da problema)
+        carga = _Carga(session, fichas, ficha_fija, id_periodo_default)
+        for i, fila in enumerate(filas, start=2):
+            carga.procesar(i, fila, enviar_correo)
 
     correos = "Se enviaron correos con usuario y contraseña." if enviar_correo \
-        else "No se enviaron correos."
+        else "No se enviaron correos (usa el botón «Enviar correos» en el detalle de la ficha)."
     return {
+        "ok": True,
         "total_filas": len(filas),
         "creados": len(carga.creados),
         "omitidos": len(carga.omitidos),
@@ -496,7 +669,7 @@ def cargar_desde_filas(
         "detalle_omitidos": carga.omitidos,
         "detalle_errores": carga.errores,
         "mensaje": (
-            f"Proceso terminado: {len(carga.creados)} creados, "
+            f"Carga completada: {len(carga.creados)} creados, "
             f"{len(carga.omitidos)} omitidos (ya existían), "
             f"{len(carga.errores)} con error. {correos}"
         ),

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import api from "../api/axiosConfig";
+import { useEffect, useMemo, useState } from "react";
+import api, { mensajeError } from "../api/axiosConfig";
 import { detalleEvaluacion } from "../services/Reporteservice";
 import { listarPeriodos } from "../services/PeriodoService";
 import { listarFichas } from "../services/FichaServices";
@@ -35,13 +35,32 @@ function Historial() {
   const [detalle, setDetalle] = useState(null);
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
 
+  // Opciones de filtro: TODOS los periodos y fichas (activos e inactivos).
+  // 1) endpoint dedicado del admin; 2) respaldo: listados generales.
   useEffect(() => {
-    listarPeriodos()
-      .then((data) => setPeriodos(Array.isArray(data) ? data : []))
-      .catch(() => setPeriodos([]));
-    listarFichas()
-      .then((data) => setFichas(Array.isArray(data) ? data : []))
-      .catch(() => setFichas([]));
+    let cancelado = false;
+    const cargarFiltros = async () => {
+      try {
+        const { data } = await api.get("/reportes/historial/filtros");
+        if (cancelado) return;
+        setPeriodos(Array.isArray(data?.periodos) ? data.periodos : []);
+        setFichas(Array.isArray(data?.fichas) ? data.fichas : []);
+        return;
+      } catch {
+        /* respaldo abajo */
+      }
+      const [p, f] = await Promise.all([
+        listarPeriodos().catch(() => []),
+        listarFichas().catch(() => []),
+      ]);
+      if (cancelado) return;
+      setPeriodos(Array.isArray(p) ? p : []);
+      setFichas(Array.isArray(f) ? f : []);
+    };
+    cargarFiltros();
+    return () => {
+      cancelado = true;
+    };
   }, []);
 
   const cargarHistorial = async () => {
@@ -57,10 +76,7 @@ function Historial() {
       setHistorial(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error(err);
-      setError(
-        err?.response?.data?.detail ||
-          "No se pudo cargar el historial de evaluaciones."
-      );
+      setError(mensajeError(err, "No se pudo cargar el historial de evaluaciones."));
       setHistorial([]);
     } finally {
       setCargando(false);
@@ -72,10 +88,48 @@ function Historial() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtros.periodo_id, filtros.ficha_id]);
 
+  // Si por algún motivo los listados llegan vacíos, completar las opciones
+  // con los periodos/fichas que aparecen en el historial.
+  const opcionesPeriodo = useMemo(() => {
+    const mapa = new Map();
+    periodos.forEach((p) => mapa.set(String(p.id_periodo), p));
+    historial.forEach((h) => {
+      if (h.id_periodo != null && !mapa.has(String(h.id_periodo))) {
+        mapa.set(String(h.id_periodo), { id_periodo: h.id_periodo, nombre: h.periodo });
+      }
+    });
+    return Array.from(mapa.values());
+  }, [periodos, historial]);
+
+  const opcionesFicha = useMemo(() => {
+    const mapa = new Map();
+    fichas.forEach((f) => mapa.set(String(f.id_ficha), f));
+    historial.forEach((h) => {
+      if (h.id_ficha != null && !mapa.has(String(h.id_ficha))) {
+        mapa.set(String(h.id_ficha), {
+          id_ficha: h.id_ficha,
+          numero_ficha: h.ficha,
+          programa: h.programa,
+        });
+      }
+    });
+    return Array.from(mapa.values()).sort((a, b) =>
+      String(a.numero_ficha).localeCompare(String(b.numero_ficha), "es", { numeric: true })
+    );
+  }, [fichas, historial]);
+
+  const periodoInactivo = (p) => {
+    if (p.activo === false) return true;
+    if (p.estado == null) return false;
+    return String(p.estado).trim().toLowerCase() !== "activo";
+  };
+
   const manejarCambio = (e) => {
     const { name, value } = e.target;
     setFiltros((prev) => ({ ...prev, [name]: value }));
   };
+
+  const limpiarFiltros = () => setFiltros({ periodo_id: "", ficha_id: "" });
 
   const verDetalle = async (id) => {
     try {
@@ -84,85 +138,83 @@ function Historial() {
       const data = await detalleEvaluacion(id);
       setDetalle(data);
     } catch (err) {
-      alert(err.response?.data?.detail || "No se pudo cargar el detalle.");
+      setCargandoDetalle(false);
+      alert(mensajeError(err, "No se pudo cargar el detalle."));
     } finally {
       setCargandoDetalle(false);
     }
   };
 
+  const hayFiltros = Boolean(filtros.periodo_id || filtros.ficha_id);
+
   return (
-    <div className="pagina-evaluaciones">
-      <div className="encabezado-evaluacion">
-        <div>
-          <h1 className="titulo">
-            <i className="bi bi-clipboard-check" style={{ marginRight: 8 }} />
-            Evaluaciones
-          </h1>
-          <p className="subtitulo">
-            Consulta el registro completo de evaluaciones del sistema (Administrador y
-            Coordinador).
-          </p>
-        </div>
+    <div className="pagina-evaluaciones pagina-historial">
+      <div className="historial-encabezado">
+        <h1 className="historial-titulo">
+          <i className="bi bi-clipboard-check" aria-hidden="true" />
+          Evaluaciones
+        </h1>
+        <p className="historial-subtitulo">
+          Consulta el registro completo de evaluaciones del sistema (Administrador y
+          Coordinador). Puedes filtrar por periodos y fichas activos o inactivos.
+        </p>
       </div>
 
       {/* Filtros */}
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 12,
-          marginBottom: 20,
-          alignItems: "center",
-        }}
-      >
-        <label style={{ fontWeight: 600, color: "#374151" }}>Periodo:</label>
-        <select
-          name="periodo_id"
-          value={filtros.periodo_id}
-          onChange={manejarCambio}
-          style={{
-            padding: "8px 12px",
-            borderRadius: 8,
-            border: "1px solid #d1d5db",
-            minWidth: 200,
-            background: "#fff",
-          }}
-        >
-          <option value="">Todos los periodos</option>
-          {periodos.map((p) => (
-            <option key={p.id_periodo} value={p.id_periodo}>
-              {p.nombre}
-            </option>
-          ))}
-        </select>
+      <div className="historial-filtros">
+        <div className="historial-filtro">
+          <label htmlFor="filtro-periodo">Periodo</label>
+          <select
+            id="filtro-periodo"
+            name="periodo_id"
+            value={filtros.periodo_id}
+            onChange={manejarCambio}
+          >
+            <option value="">Todos los periodos</option>
+            {opcionesPeriodo.map((p) => (
+              <option key={p.id_periodo} value={p.id_periodo}>
+                {p.nombre || `Periodo #${p.id_periodo}`}
+                {periodoInactivo(p) ? " (Inactivo)" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
 
-        <label style={{ fontWeight: 600, color: "#374151", marginLeft: 8 }}>
-          Ficha:
-        </label>
-        <select
-          name="ficha_id"
-          value={filtros.ficha_id}
-          onChange={manejarCambio}
-          style={{
-            padding: "8px 12px",
-            borderRadius: 8,
-            border: "1px solid #d1d5db",
-            minWidth: 160,
-            background: "#fff",
-          }}
-        >
-          <option value="">Todas las fichas</option>
-          {fichas.map((f) => (
-            <option key={f.id_ficha} value={f.id_ficha}>
-              {f.numero_ficha}
-            </option>
-          ))}
-        </select>
+        <div className="historial-filtro">
+          <label htmlFor="filtro-ficha">Ficha</label>
+          <select
+            id="filtro-ficha"
+            name="ficha_id"
+            value={filtros.ficha_id}
+            onChange={manejarCambio}
+          >
+            <option value="">Todas las fichas</option>
+            {opcionesFicha.map((f) => (
+              <option key={f.id_ficha} value={f.id_ficha}>
+                {f.numero_ficha}
+                {f.programa ? ` — ${f.programa}` : ""}
+                {f.activo === false ? " (Inactiva)" : ""}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {hayFiltros && (
+          <button type="button" className="historial-limpiar" onClick={limpiarFiltros}>
+            <i className="bi bi-x-circle" /> Limpiar filtros
+          </button>
+        )}
+
+        {!cargando && (
+          <span className="historial-contador">
+            {historial.length} {historial.length === 1 ? "evaluación" : "evaluaciones"}
+          </span>
+        )}
       </div>
 
       {error && (
         <div className="alerta alerta-error" role="alert">
-          <i className="bi bi-exclamation-triangle" />
+          <i className="bi bi-exclamation-triangle" />{" "}
           {typeof error === "string" ? error : "Error al cargar el historial."}
         </div>
       )}
@@ -174,18 +226,20 @@ function Historial() {
         </div>
       )}
 
-      {!cargando && historial.length === 0 && (
+      {!cargando && !error && historial.length === 0 && (
         <div className="estado-vacio" style={{ textAlign: "center", padding: 40 }}>
           <h4>No hay evaluaciones registradas</h4>
           <p style={{ color: "#6b7280" }}>
-            Cuando los aprendices evalúen instructores, aparecerán aquí.
+            {hayFiltros
+              ? "No hay evaluaciones para los filtros seleccionados."
+              : "Cuando los aprendices evalúen instructores, aparecerán aquí."}
           </p>
         </div>
       )}
 
       {!cargando && historial.length > 0 && (
         <div className="tabla-historial">
-          <table className="tabla">
+          <table className="tabla tabla-historial-responsive">
             <thead>
               <tr>
                 <th>ID</th>
@@ -202,14 +256,14 @@ function Historial() {
             <tbody>
               {historial.map((h) => (
                 <tr key={h.id_evaluacion}>
-                  <td>#{h.id_evaluacion}</td>
-                  <td>{formatearFecha(h.fecha)}</td>
-                  <td>{h.periodo || "—"}</td>
-                  <td>{h.aprendiz || "—"}</td>
-                  <td>{h.ficha || "—"}</td>
-                  <td>{h.programa || "—"}</td>
-                  <td>{h.instructor || "—"}</td>
-                  <td>
+                  <td data-label="ID">#{h.id_evaluacion}</td>
+                  <td data-label="Fecha">{formatearFecha(h.fecha)}</td>
+                  <td data-label="Periodo">{h.periodo || "—"}</td>
+                  <td data-label="Aprendiz">{h.aprendiz || "—"}</td>
+                  <td data-label="Ficha">{h.ficha || "—"}</td>
+                  <td data-label="Programa">{h.programa || "—"}</td>
+                  <td data-label="Instructor">{h.instructor || "—"}</td>
+                  <td data-label="Estado">
                     <span
                       className={`badge-estado ${
                         esEvaluacionCerrada(h.estado) ? "evaluado" : "pendiente"
@@ -218,14 +272,13 @@ function Historial() {
                       {h.estado || "Pendiente"}
                     </span>
                   </td>
-                  <td>
+                  <td data-label="Detalle">
                     <button
                       type="button"
-                      className="btn-evaluar"
-                      style={{ padding: "6px 12px", fontSize: "0.85rem" }}
+                      className="btn-evaluar btn-detalle-historial"
                       onClick={() => verDetalle(h.id_evaluacion)}
                     >
-                      <i className="bi bi-eye" style={{ marginRight: 4 }} />
+                      <i className="bi bi-eye" />
                       Ver detalle
                     </button>
                   </td>
@@ -261,6 +314,7 @@ function Historial() {
               padding: 24,
               boxShadow: "0 20px 50px rgba(0,0,0,.2)",
             }}
+            className="historial-modal"
             onClick={(e) => e.stopPropagation()}
           >
             {cargandoDetalle && (
@@ -275,6 +329,7 @@ function Historial() {
                   style={{
                     display: "flex",
                     justifyContent: "space-between",
+                    flexWrap: "wrap",
                     gap: 12,
                     marginBottom: 16,
                   }}

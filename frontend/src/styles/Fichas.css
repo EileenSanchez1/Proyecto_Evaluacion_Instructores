@@ -471,3 +471,90 @@
   background: #dc3545;
   color: white;
 }
+/* ============================================
+   Estado de fichas (activas / inactivas)
+   ============================================ */
+.acciones button.btn-outline-success {
+  background: rgba(57, 169, 0, 0.12);
+  color: #2d8600;
+}
+
+.acciones button.btn-outline-success:hover {
+  background: #39a900;
+  color: white;
+}
+
+.ficha-card.ficha-inactiva {
+  border-top-color: #9ca3af;
+  opacity: 0.85;
+}
+
+.badge-ficha-inactiva {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: #fee2e2;
+  color: #991b1b;
+  margin-left: 4px;
+}
+
+.filtro-estado-fichas {
+  display: inline-flex;
+  background: #f1f3f5;
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.filtro-estado-fichas button {
+  border: none;
+  background: transparent;
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--sena-texto-claro);
+  cursor: pointer;
+}
+
+.filtro-estado-fichas button.activo {
+  background: #fff;
+  color: var(--sena-verde-oscuro);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+@media (max-width: 576px) {
+  .grid-fichas {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .ficha-card {
+    padding: 18px;
+  }
+
+  .acciones {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .acciones button {
+    flex: 1 1 100%;
+  }
+
+  .form-inline-row > div,
+  .form-inline-row input,
+  .form-inline-row select {
+    width: 100%;
+  }
+
+  .filtro-estado-fichas {
+    width: 100%;
+  }
+
+  .filtro-estado-fichas button {
+    flex: 1;
+  }
+}

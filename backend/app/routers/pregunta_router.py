@@ -253,11 +253,16 @@ async def cargar_preguntas_excel(
 
     from app.services.carga_preguntas_service import cargar_preguntas_desde_filas
 
-    filas = _leer_preguntas(contenido, nombre.endswith(EXTENSIONES_CSV))
+    from starlette.concurrency import run_in_threadpool
+
+    filas = await run_in_threadpool(_leer_preguntas, contenido, nombre.endswith(EXTENSIONES_CSV))
     if not filas:
         raise HTTPException(
             status_code=400,
             detail="No se detectaron preguntas en el archivo. Verifica el formato SENA.",
         )
 
-    return cargar_preguntas_desde_filas(session, filas, reemplazar=reemplazar)
+    # En un hilo: no bloquea el servidor mientras se guarda
+    return await run_in_threadpool(
+        cargar_preguntas_desde_filas, session, filas, reemplazar=reemplazar
+    )

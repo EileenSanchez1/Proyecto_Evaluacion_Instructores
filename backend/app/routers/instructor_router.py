@@ -11,6 +11,7 @@ from app.config.auth_dependencies import require_roles
 from app.schemas.instructor import InstructorCreate, InstructorRead, InstructorUpdate
 from app.services.instructor_service import InstructorService
 from app.services.carga_instructores_service import parsear_archivo, cargar_desde_filas
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/instructores", tags=["Instructores"])
 
@@ -109,12 +110,16 @@ async def carga_masiva_instructores(
         )
     contenido = await archivo.read()
     try:
-        filas = parsear_archivo(contenido, archivo.filename)
+        filas = await run_in_threadpool(parsear_archivo, contenido, archivo.filename)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"No se pudo leer el archivo: {e}")
     if not filas:
         raise HTTPException(status_code=400, detail="El archivo no tiene filas de datos.")
-    return cargar_desde_filas(session, filas)
+    try:
+        # En un hilo: no bloquea el servidor mientras se procesa la carga
+        return await run_in_threadpool(cargar_desde_filas, session, filas)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get(

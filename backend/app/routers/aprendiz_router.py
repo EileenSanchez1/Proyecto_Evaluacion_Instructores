@@ -11,6 +11,7 @@ from app.schemas.aprendiz import (
 )
 from app.services.aprendiz_service import AprendizService
 from app.services.carga_aprendices_service import parsear_archivo, cargar_desde_filas
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(
     prefix="/aprendices",
@@ -81,7 +82,7 @@ async def carga_masiva_aprendices(
         raise HTTPException(status_code=400, detail="El archivo está vacío.")
 
     try:
-        filas = parsear_archivo(contenido, archivo.filename or "")
+        filas = await run_in_threadpool(parsear_archivo, contenido, archivo.filename or "")
     except Exception as e:
         raise HTTPException(
             status_code=400,
@@ -91,13 +92,19 @@ async def carga_masiva_aprendices(
     if not filas:
         raise HTTPException(status_code=400, detail="No hay filas de datos en el archivo.")
 
-    resultado = cargar_desde_filas(
-        session,
-        filas,
-        id_periodo_default=id_periodo,
-        enviar_correo=enviar_correo,
-        id_ficha_forzada=id_ficha,
-    )
+    # El trabajo pesado (BD + hash) corre en un hilo para no bloquear el servidor
+    # mientras se procesa la carga (antes congelaba todas las demás peticiones).
+    try:
+        resultado = await run_in_threadpool(
+            cargar_desde_filas,
+            session,
+            filas,
+            id_periodo_default=id_periodo,
+            enviar_correo=enviar_correo,
+            id_ficha_forzada=id_ficha,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     return resultado
 
 

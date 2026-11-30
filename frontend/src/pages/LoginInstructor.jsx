@@ -5,6 +5,8 @@ import {
   instructorCrearPassword,
   loginInstructorPaso1,
 } from "../services/authService";
+import { mensajeError, segundosBloqueo } from "../api/axiosConfig";
+import { useBloqueoLogin } from "../utils/bloqueoLogin";
 import "../styles/Login.css";
 
 function validarContrasenaSegura(contrasena) {
@@ -29,6 +31,16 @@ function LoginInstructor() {
   const [mensaje, setMensaje] = useState("");
   const [esError, setEsError] = useState(false);
   const [cargando, setCargando] = useState(false);
+  const bloqueo = useBloqueoLogin();
+
+  /** Muestra el mensaje del backend (correo/contraseña incorrectos, no registrado,
+   *  bloqueado por intentos...) sin recargar la página. */
+  const manejarError = (err, porDefecto) => {
+    setEsError(true);
+    setMensaje(mensajeError(err, porDefecto));
+    const seg = segundosBloqueo(err);
+    if (seg) bloqueo.bloquear(seg);
+  };
 
   const guardarSesion = (respuesta) => {
     const rolUsuario = respuesta?.usuario?.rol;
@@ -65,8 +77,7 @@ function LoginInstructor() {
         setMensaje("Ya iniciaste antes. Ingresa tu contraseña.");
       }
     } catch (error) {
-      setEsError(true);
-      setMensaje(error.response?.data?.detail || "No se pudo verificar el correo.");
+      manejarError(error, "No se pudo verificar el correo.");
     } finally {
       setCargando(false);
     }
@@ -95,12 +106,7 @@ function LoginInstructor() {
       setMensaje("¡Listo! Contraseña creada e ingreso exitoso.");
       setTimeout(() => navigate("/"), 500);
     } catch (error) {
-      setEsError(true);
-      setMensaje(
-        error.esRolIncorrecto
-          ? error.message
-          : error.response?.data?.detail || "No se pudo crear la contraseña."
-      );
+      manejarError(error, "No se pudo crear la contraseña.");
     } finally {
       setCargando(false);
     }
@@ -122,12 +128,7 @@ function LoginInstructor() {
       setMensaje("Inicio de sesión exitoso");
       setTimeout(() => navigate("/"), 400);
     } catch (error) {
-      setEsError(true);
-      setMensaje(
-        error.esRolIncorrecto
-          ? error.message
-          : error.response?.data?.detail || "Correo o contraseña incorrectos."
-      );
+      manejarError(error, "Correo o contraseña incorrectos.");
     } finally {
       setCargando(false);
     }
@@ -153,6 +154,13 @@ function LoginInstructor() {
             <div className={`mensaje-login ${esError ? "error" : "exito"}`}>{mensaje}</div>
           )}
 
+          {bloqueo.bloqueado && (
+            <div className="mensaje-login error" role="alert">
+              <i className="bi bi-lock-fill"></i> Acceso bloqueado temporalmente por seguridad.
+              Podrás intentar de nuevo en <strong>{bloqueo.texto}</strong>.
+            </div>
+          )}
+
           {paso === 1 && (
             <form onSubmit={handleCorreo}>
               <div>
@@ -165,7 +173,7 @@ function LoginInstructor() {
                   required
                 />
               </div>
-              <button type="submit" disabled={cargando}>
+              <button type="submit" disabled={cargando || bloqueo.bloqueado}>
                 {cargando ? "Verificando..." : "Continuar"}
               </button>
             </form>
@@ -210,7 +218,7 @@ function LoginInstructor() {
                   required
                 />
               </div>
-              <button type="submit" disabled={cargando}>
+              <button type="submit" disabled={cargando || bloqueo.bloqueado}>
                 {cargando ? "Guardando..." : "Crear contraseña e ingresar"}
               </button>
               <button type="button" className="btn-secundario" onClick={() => setPaso(1)}>Volver</button>
@@ -233,7 +241,7 @@ function LoginInstructor() {
                   </button>
                 </div>
               </div>
-              <button type="submit" disabled={cargando}>
+              <button type="submit" disabled={cargando || bloqueo.bloqueado}>
                 {cargando ? "Ingresando..." : "Ingresar"}
               </button>
               <button type="button" className="btn-secundario" onClick={() => setPaso(1)}>Volver</button>

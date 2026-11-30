@@ -1,9 +1,9 @@
-import api from "../api/axiosConfig";
+import api, { TIMEOUT_CARGA_MASIVA } from "../api/axiosConfig";
 
 const API_URL = "/preguntas";
 
 export const listarPreguntas = async () => {
-  const response = await api.get(API_URL);
+  const response = await api.get(`${API_URL}/`);
   return response.data;
 };
 
@@ -48,6 +48,7 @@ export const cargarPreguntasDesdeExcel = async (archivo, reemplazar = false) => 
   const response = await api.post(`${API_URL}/carga-excel`, formData, {
     params: { reemplazar },
     headers: { "Content-Type": "multipart/form-data" },
+    timeout: TIMEOUT_CARGA_MASIVA,
   });
   return response.data;
 };

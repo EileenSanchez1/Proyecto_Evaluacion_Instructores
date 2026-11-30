@@ -115,6 +115,8 @@ def _fila_historial(evaluacion, aprendiz, ficha, periodo, instructor) -> dict:
         "fecha": fecha_iso(evaluacion.fecha),
         "estado": evaluacion.estado or "Pendiente",
         "periodo": atributo(periodo, "nombre", "—"),
+        "id_periodo": getattr(evaluacion, "id_periodo", None),
+        "id_ficha": getattr(ficha, "id_ficha", None) if ficha is not None else None,
         "aprendiz": _nombre_o_guion(aprendiz),
         "ficha": atributo(ficha, "numero_ficha", "—"),
         "programa": atributo(ficha, "programa", "—"),

@@ -224,12 +224,17 @@ def cargar_preguntas_desde_filas(
     actualizadas = 0
     omitidas = 0
 
+    # Una sola consulta para todas las preguntas existentes (antes: 1 por fila)
+    por_descripcion = {
+        (p.descripcion or "").strip(): p for p in session.exec(select(Pregunta)).all()
+    }
+
     for item in filas:
         desc = (item.get("descripcion") or "").strip()
         orden = int(item.get("orden") or 0)
         if not desc:
             continue
-        ya = session.exec(select(Pregunta).where(Pregunta.descripcion == desc)).first()
+        ya = por_descripcion.get(desc)
         if ya:
             if reemplazar:
                 ya.estado = True
@@ -239,11 +244,14 @@ def cargar_preguntas_desde_filas(
             else:
                 omitidas += 1
             continue
-        session.add(Pregunta(descripcion=desc, orden=orden, estado=True))
+        nueva = Pregunta(descripcion=desc, orden=orden, estado=True)
+        session.add(nueva)
+        por_descripcion[desc] = nueva
         creadas += 1
 
     session.commit()
     return {
+        "ok": True,
         "mensaje": (
             f"Preguntas desde Excel: {creadas} creadas, {actualizadas} actualizadas, {omitidas} "
             "omitidas."

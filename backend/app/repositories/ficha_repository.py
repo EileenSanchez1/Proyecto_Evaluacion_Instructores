@@ -1,8 +1,11 @@
 from typing import List, Optional
 
+from sqlalchemy import func
 from sqlmodel import Session, select
 
+from app.models.aprendiz import Aprendiz
 from app.models.ficha import Ficha
+from app.models.ficha_instructor import FichaInstructor
 from app.schemas.ficha import FichaCreate, FichaUpdate
 
 
@@ -51,11 +54,16 @@ class FichaRepository:
     def listar(
         session: Session,
         offset: int = 0,
-        limit: int = 100
+        limit: int = 100,
+        solo_activas: bool = False,
     ) -> List[Ficha]:
 
+        statement = select(Ficha)
+        if solo_activas:
+            statement = statement.where(Ficha.activo == True)  # noqa: E712
         statement = (
-            select(Ficha)
+            statement
+            .order_by(Ficha.numero_ficha)
             .offset(offset)
             .limit(limit)
         )
@@ -82,12 +90,41 @@ class FichaRepository:
         )
 
         for key, value in update_data.items():
+            if key == "activo" and value is None:
+                continue
             setattr(db_ficha, key, value)
 
         session.add(db_ficha)
         session.commit()
         session.refresh(db_ficha)
 
+        return db_ficha
+
+    @staticmethod
+    def tiene_dependencias(session: Session, ficha_id: int) -> bool:
+        """True si la ficha tiene aprendices o asignaciones de instructores
+        (y por tanto posibles evaluaciones). En ese caso no se puede borrar."""
+        n_aprendices = session.exec(
+            select(func.count()).select_from(Aprendiz).where(Aprendiz.id_ficha == ficha_id)
+        ).one()
+        if n_aprendices:
+            return True
+        n_asignaciones = session.exec(
+            select(func.count())
+            .select_from(FichaInstructor)
+            .where(FichaInstructor.id_ficha == ficha_id)
+        ).one()
+        return bool(n_asignaciones)
+
+    @staticmethod
+    def cambiar_estado(session: Session, ficha_id: int, activo: bool) -> Optional[Ficha]:
+        db_ficha = session.get(Ficha, ficha_id)
+        if not db_ficha:
+            return None
+        db_ficha.activo = activo
+        session.add(db_ficha)
+        session.commit()
+        session.refresh(db_ficha)
         return db_ficha
 
     @staticmethod

@@ -1,5 +1,5 @@
 import os
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlmodel import Session, select
 from app.config.database import get_session
 from app.config.security import (
@@ -16,8 +16,99 @@ from app.services.login_service import LoginService
 from app.models.aprendiz import Aprendiz
 from app.models.usuario import Usuario
 from app.config.auth_dependencies import get_current_user
+from app.config.rate_limit import (
+    LIMITE_CODIGO,
+    LIMITE_CORREO_NO_REGISTRADO,
+    LIMITE_LOGIN_CORREO,
+    LIMITE_LOGIN_IP,
+    LIMITE_RECUPERAR,
+    error_bloqueo,
+    id_dispositivo,
+    ip_cliente,
+)
 
 router = APIRouter(prefix="/login", tags=["Login"])
+
+
+# =========================
+# Seguridad: límite de intentos
+# =========================
+MSG_CREDENCIALES = "Correo o contraseña incorrectos."
+MSG_BLOQUEO_LOGIN = (
+    "Demasiados intentos fallidos de inicio de sesión. "
+    "Por seguridad el acceso se bloqueó temporalmente."
+)
+MSG_NO_REGISTRADO = (
+    "Este correo no está registrado como instructor en el sistema. "
+    "Pídele al coordinador o al administrador que te registre y te entregue "
+    "tus credenciales de ingreso."
+)
+MSG_BLOQUEO_NO_REGISTRADO = (
+    "Demasiados intentos con correos que no están registrados. Por seguridad el acceso "
+    "se bloqueó temporalmente. Pídele al coordinador o al administrador que te registre "
+    "en el sistema y te entregue tus credenciales de ingreso."
+)
+MSG_BLOQUEO_CODIGO = (
+    "Demasiados códigos incorrectos. Por seguridad se bloqueó la verificación temporalmente."
+)
+
+
+def _texto_restantes(restantes: int) -> str:
+    if restantes <= 0:
+        return ""
+    return f" Te queda{'' if restantes == 1 else 'n'} {restantes} intento" + (
+        "" if restantes == 1 else "s"
+    ) + "."
+
+
+def _exigir_no_bloqueado_login(ip: str, correo: str) -> None:
+    for limitador, clave in ((LIMITE_LOGIN_IP, ip), (LIMITE_LOGIN_CORREO, f"{ip}|{correo}")):
+        seg = limitador.segundos_bloqueo(clave)
+        if seg:
+            raise error_bloqueo(seg, MSG_BLOQUEO_LOGIN)
+
+
+def _fallo_login(ip: str, correo: str, mensaje: str = MSG_CREDENCIALES) -> HTTPException:
+    """Registra un intento fallido y devuelve la excepción a lanzar (401 o 429)."""
+    _, seg_ip = LIMITE_LOGIN_IP.registrar_fallo(ip)
+    restantes, seg = LIMITE_LOGIN_CORREO.registrar_fallo(f"{ip}|{correo}")
+    if seg or seg_ip:
+        return error_bloqueo(max(seg, seg_ip), MSG_BLOQUEO_LOGIN)
+    return HTTPException(status_code=401, detail=mensaje + _texto_restantes(restantes))
+
+
+def _login_exitoso(ip: str, correo: str) -> None:
+    LIMITE_LOGIN_CORREO.reiniciar(f"{ip}|{correo}")
+
+
+def _exigir_no_bloqueado_instructor(ip: str, dispositivo: str) -> None:
+    seg = LIMITE_CORREO_NO_REGISTRADO.segundos_bloqueo(dispositivo)
+    if seg:
+        raise error_bloqueo(seg, MSG_BLOQUEO_NO_REGISTRADO)
+    seg = LIMITE_LOGIN_IP.segundos_bloqueo(ip)
+    if seg:
+        raise error_bloqueo(seg, MSG_BLOQUEO_LOGIN)
+
+
+def _fallo_correo_no_registrado(ip: str, dispositivo: str) -> HTTPException:
+    LIMITE_LOGIN_IP.registrar_fallo(ip)
+    restantes, seg = LIMITE_CORREO_NO_REGISTRADO.registrar_fallo(dispositivo)
+    if seg:
+        return error_bloqueo(seg, MSG_BLOQUEO_NO_REGISTRADO)
+    return HTTPException(status_code=404, detail=MSG_NO_REGISTRADO + _texto_restantes(restantes))
+
+
+def _exigir_codigo_no_bloqueado(ip: str, correo: str) -> None:
+    seg = LIMITE_CODIGO.segundos_bloqueo(f"{ip}|{correo}")
+    if seg:
+        raise error_bloqueo(seg, MSG_BLOQUEO_CODIGO)
+
+
+def _fallo_codigo(ip: str, correo: str, mensaje: str) -> HTTPException:
+    restantes, seg = LIMITE_CODIGO.registrar_fallo(f"{ip}|{correo}")
+    if seg:
+        return error_bloqueo(seg, MSG_BLOQUEO_CODIGO)
+    return HTTPException(status_code=400, detail=mensaje + _texto_restantes(restantes))
 
 
 def _usuario_a_dict(usuario):
@@ -32,16 +123,20 @@ def _usuario_a_dict(usuario):
 
 
 @router.post("/", response_model=LoginResponse)
-def login(datos: LoginRequest, session: Session = Depends(get_session)):
+def login(datos: LoginRequest, request: Request, session: Session = Depends(get_session)):
     """
     Portal APRENDIZ únicamente.
     Instructor / Admin / Coordinador deben usar su propio acceso.
     """
+    ip = ip_cliente(request)
+    correo = (datos.correo or "").strip().lower()
+    _exigir_no_bloqueado_login(ip, correo)
     # NO validar fortaleza aquí: las contraseñas temporales del cartero
     # (carga masiva) deben poder usarse para el primer ingreso.
-    usuario, mensaje = LoginService.validar_login(session, datos.correo, datos.contrasena)
+    usuario, mensaje = LoginService.validar_login(session, correo, datos.contrasena)
     if usuario is None:
-        raise HTTPException(status_code=401, detail=mensaje)
+        raise _fallo_login(ip, correo, (mensaje or MSG_CREDENCIALES).rstrip(".") + ".")
+    _login_exitoso(ip, correo)
 
     nombre_rol = (usuario.rol.nombre if usuario.rol else "") or ""
     if nombre_rol != "Aprendiz":
@@ -89,12 +184,21 @@ def login(datos: LoginRequest, session: Session = Depends(get_session)):
 # =========================
 @router.post("/recuperar", response_model=dict)
 def solicitar_recuperacion(
-    datos: SolicitarRecuperacionRequest, session: Session = Depends(get_session)
+    datos: SolicitarRecuperacionRequest,
+    request: Request,
+    session: Session = Depends(get_session),
 ):
     """
     Recuperación para CUALQUIER rol (Admin, Instructor, Aprendiz, Coordinador).
-    Siempre responde 200. El código se envía por Gmail SMTP al correo del usuario.
+    Siempre responde 200 (no revela si el correo existe). Limitado por IP.
     """
+    ip = ip_cliente(request)
+    seg = LIMITE_RECUPERAR.segundos_bloqueo(ip)
+    if seg:
+        raise error_bloqueo(
+            seg, "Demasiadas solicitudes de recuperación desde este dispositivo."
+        )
+    LIMITE_RECUPERAR.registrar_fallo(ip)
     correo = (datos.correo or "").strip().lower()
     try:
         usuario = LoginService.buscar_por_correo(session, correo)
@@ -113,30 +217,33 @@ def solicitar_recuperacion(
 
 
 @router.post("/verificar-codigo", response_model=dict)
-def verificar_codigo_recuperacion(datos: VerificarCodigoRequest):
+def verificar_codigo_recuperacion(datos: VerificarCodigoRequest, request: Request):
     # Solo valida; NO consume el código (se consume al restablecer)
+    ip = ip_cliente(request)
     correo = datos.correo.strip().lower()
+    _exigir_codigo_no_bloqueado(ip, correo)
     if not verificar_codigo(correo, datos.codigo.strip(), tipo="recuperacion", consumir=False):
-        raise HTTPException(status_code=400, detail="Código inválido o expirado.")
+        raise _fallo_codigo(ip, correo, "Código inválido o expirado.")
     return {"mensaje": "Código verificado correctamente.", "valido": True}
 
 
 @router.post("/restablecer", response_model=dict)
 def restablecer_password(
-    datos: RestablecerPasswordRequest, session: Session = Depends(get_session)
+    datos: RestablecerPasswordRequest,
+    request: Request,
+    session: Session = Depends(get_session),
 ):
     es_segura, msg = LoginService.validar_contrasena_segura(datos.nueva_contrasena)
     if not es_segura:
         raise HTTPException(status_code=400, detail=f"La contraseña no es segura: {msg}")
 
+    ip = ip_cliente(request)
     correo = datos.correo.strip().lower()
     codigo = datos.codigo.strip()
+    _exigir_codigo_no_bloqueado(ip, correo)
 
     if not verificar_codigo(correo, codigo, tipo="recuperacion", consumir=True):
-        raise HTTPException(
-            status_code=400,
-            detail="Código inválido o expirado. Solicita uno nuevo.",
-        )
+        raise _fallo_codigo(ip, correo, "Código inválido o expirado. Solicita uno nuevo.")
 
     usuario = LoginService.buscar_por_correo(session, correo)
     if not usuario:
@@ -174,17 +281,12 @@ def cambiar_password(
 # =========================
 # LOGIN INSTRUCTOR
 # =========================
-def _exigir_usuario_instructor(session: Session, correo: str):
-    """Valida que el correo sea instructor real (tabla + rol)."""
+def _exigir_usuario_instructor(session: Session, correo: str, ip: str, dispositivo: str):
+    """Valida que el correo sea instructor real (tabla + rol).
+    Los correos no registrados cuentan para el límite de intentos del dispositivo."""
     instructor = LoginService.buscar_instructor_por_correo(session, correo)
     if not instructor:
-        raise HTTPException(
-            status_code=404,
-            detail=(
-                "No hay un instructor registrado con ese correo. Si eres aprendiz o admin, usa tu "
-                "acceso correspondiente."
-            ),
-        )
+        raise _fallo_correo_no_registrado(ip, dispositivo)
 
     usuario = session.exec(select(Usuario).where(Usuario.correo == correo)).first()
     if not usuario or not usuario.activo:
@@ -212,15 +314,20 @@ def _exigir_usuario_instructor(session: Session, correo: str):
 
 
 @router.post("/instructor/iniciar", response_model=dict)
-def instructor_iniciar(datos: InstructorCorreoRequest, session: Session = Depends(get_session)):
+def instructor_iniciar(
+    datos: InstructorCorreoRequest, request: Request, session: Session = Depends(get_session)
+):
     """Portal INSTRUCTOR: solo correo; detecta primer acceso o login normal."""
+    ip = ip_cliente(request)
+    disp = id_dispositivo(request)
+    _exigir_no_bloqueado_instructor(ip, disp)
     correo = datos.correo.strip().lower()
     if not correo.endswith("@sena.edu.co"):
         raise HTTPException(
             status_code=400, detail="El correo debe ser institucional (@sena.edu.co)."
         )
 
-    _exigir_usuario_instructor(session, correo)
+    _exigir_usuario_instructor(session, correo, ip, disp)
 
     if LoginService.instructor_necesita_crear_password(session, correo):
         LoginService.enviar_codigo_instructor(correo)
@@ -241,17 +348,23 @@ def instructor_iniciar(datos: InstructorCorreoRequest, session: Session = Depend
 
 @router.post("/instructor/crear-password", response_model=LoginResponse)
 def instructor_crear_password(
-    datos: InstructorCrearPasswordRequest, session: Session = Depends(get_session)
+    datos: InstructorCrearPasswordRequest,
+    request: Request,
+    session: Session = Depends(get_session),
 ):
     """Portal INSTRUCTOR — primer acceso: código + nueva contraseña."""
+    ip = ip_cliente(request)
+    disp = id_dispositivo(request)
+    _exigir_no_bloqueado_instructor(ip, disp)
     correo = datos.correo.strip().lower()
     if not correo.endswith("@sena.edu.co"):
         raise HTTPException(status_code=400, detail="Correo inválido.")
 
-    instructor, _usuario_prev = _exigir_usuario_instructor(session, correo)
+    instructor, _usuario_prev = _exigir_usuario_instructor(session, correo, ip, disp)
 
+    _exigir_codigo_no_bloqueado(ip, correo)
     if not verificar_codigo(correo, datos.codigo, tipo="instructor"):
-        raise HTTPException(status_code=400, detail="Código inválido o expirado.")
+        raise _fallo_codigo(ip, correo, "Código inválido o expirado.")
 
     if not LoginService.instructor_necesita_crear_password(session, correo):
         raise HTTPException(status_code=400, detail="Esta cuenta ya tiene contraseña.")
@@ -282,16 +395,20 @@ def instructor_crear_password(
 
 @router.post("/instructor", response_model=LoginResponse)
 def login_instructor_directo(
-    datos: LoginInstructorRequest, session: Session = Depends(get_session)
+    datos: LoginInstructorRequest, request: Request, session: Session = Depends(get_session)
 ):
     """Portal INSTRUCTOR — login normal: correo + contraseña."""
+    ip = ip_cliente(request)
+    disp = id_dispositivo(request)
+    _exigir_no_bloqueado_instructor(ip, disp)
     correo = datos.correo.strip().lower()
+    _exigir_no_bloqueado_login(ip, correo)
     if not correo.endswith("@sena.edu.co"):
         raise HTTPException(
             status_code=400, detail="El correo debe ser institucional (@sena.edu.co)."
         )
 
-    instructor, usuario = _exigir_usuario_instructor(session, correo)
+    instructor, usuario = _exigir_usuario_instructor(session, correo, ip, disp)
 
     if LoginService.instructor_necesita_crear_password(session, correo):
         raise HTTPException(
@@ -299,7 +416,8 @@ def login_instructor_directo(
         )
 
     if not LoginService.verificar_password(datos.contrasena, usuario.contrasena):
-        raise HTTPException(status_code=401, detail="Correo o contraseña incorrectos.")
+        raise _fallo_login(ip, correo)
+    _login_exitoso(ip, correo)
 
     token = crear_access_token(
         id_usuario=usuario.id_usuario, correo=usuario.correo, rol="Instructor"
@@ -348,15 +466,18 @@ def _codigo_emergencia_permitido() -> bool:
 
 
 @router.post("/admin/iniciar")
-def admin_iniciar(datos: LoginRequest, session: Session = Depends(get_session)):
+def admin_iniciar(datos: LoginRequest, request: Request, session: Session = Depends(get_session)):
     """
     Valida correo + contraseña de un Administrador y, si es correcto,
     envía un código de verificación al correo (Gmail) para segundo factor.
     """
+    ip = ip_cliente(request)
     correo = datos.correo.strip().lower()
+    _exigir_no_bloqueado_login(ip, correo)
     usuario, mensaje = LoginService.validar_login(session, correo, datos.contrasena)
     if usuario is None:
-        raise HTTPException(status_code=401, detail=mensaje)
+        raise _fallo_login(ip, correo, (mensaje or MSG_CREDENCIALES).rstrip(".") + ".")
+    _login_exitoso(ip, correo)
 
     _exigir_rol_admin(usuario)
     codigo, email_ok = LoginService.enviar_codigo_admin(correo)
@@ -383,11 +504,16 @@ def admin_iniciar(datos: LoginRequest, session: Session = Depends(get_session)):
 
 
 @router.post("/admin/verificar", response_model=LoginResponse)
-def admin_verificar(datos: VerificarCodigoRequest, session: Session = Depends(get_session)):
+def admin_verificar(
+    datos: VerificarCodigoRequest, request: Request, session: Session = Depends(get_session)
+):
     """Verifica el código de admin y emite el token de sesión."""
+    ip = ip_cliente(request)
     correo = datos.correo.strip().lower()
+    _exigir_codigo_no_bloqueado(ip, correo)
     if not verificar_codigo(correo, datos.codigo.strip(), tipo="admin", consumir=True):
-        raise HTTPException(status_code=400, detail="Código inválido o expirado.")
+        raise _fallo_codigo(ip, correo, "Código inválido o expirado.")
+    LIMITE_CODIGO.reiniciar(f"{ip}|{correo}")
 
     usuario = LoginService.buscar_por_correo(session, correo)
     if not usuario or not usuario.activo:

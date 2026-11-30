@@ -8,6 +8,8 @@ import {
   adminIniciar,
   adminVerificar,
 } from "../services/authService";
+import { mensajeError, segundosBloqueo } from "../api/axiosConfig";
+import { useBloqueoLogin } from "../utils/bloqueoLogin";
 import "../styles/Login.css";
 
 function validarContrasenaSegura(contrasena) {
@@ -33,6 +35,16 @@ function Login() {
   const [codigo, setCodigo] = useState("");
   const [confirmPass, setConfirmPass] = useState("");
   const [pasoAdmin, setPasoAdmin] = useState(1);
+  const bloqueo = useBloqueoLogin();
+
+  /** Muestra el mensaje del backend (correo/contraseña incorrectos, no registrado,
+   *  bloqueado por intentos...) sin recargar la página. */
+  const manejarError = (err, porDefecto) => {
+    setEsError(true);
+    setMensaje(mensajeError(err, porDefecto));
+    const seg = segundosBloqueo(err);
+    if (seg) bloqueo.bloquear(seg);
+  };
 
   const guardarSesion = (respuesta, rolesPermitidos) => {
     const rolUsuario = respuesta?.usuario?.rol;
@@ -80,12 +92,7 @@ function Login() {
       setMensaje("Inicio de sesión exitoso");
       setTimeout(() => navigate("/"), 400);
     } catch (error) {
-      setEsError(true);
-      setMensaje(
-        error.esRolIncorrecto
-          ? error.message
-          : error.response?.data?.detail || "Correo o contraseña incorrectos"
-      );
+      manejarError(error, "Correo o contraseña incorrectos");
     } finally {
       setCargando(false);
     }
@@ -111,8 +118,7 @@ function Login() {
         setMensaje(res.mensaje || "Ingresa tu contraseña.");
       }
     } catch (err) {
-      setEsError(true);
-      setMensaje(err.response?.data?.detail || "No se pudo iniciar el proceso.");
+      manejarError(err, "No se pudo iniciar el proceso.");
     } finally {
       setCargando(false);
     }
@@ -148,12 +154,7 @@ function Login() {
       setMensaje("Contraseña creada. Bienvenido/a.");
       setTimeout(() => navigate("/"), 400);
     } catch (err) {
-      setEsError(true);
-      setMensaje(
-        err.esRolIncorrecto
-          ? err.message
-          : err.response?.data?.detail || "No se pudo crear la contraseña."
-      );
+      manejarError(err, "No se pudo crear la contraseña.");
     } finally {
       setCargando(false);
     }
@@ -177,12 +178,7 @@ function Login() {
       setMensaje("Inicio de sesión exitoso");
       setTimeout(() => navigate("/"), 400);
     } catch (err) {
-      setEsError(true);
-      setMensaje(
-        err.esRolIncorrecto
-          ? err.message
-          : err.response?.data?.detail || "Correo o contraseña incorrectos"
-      );
+      manejarError(err, "Correo o contraseña incorrectos");
     } finally {
       setCargando(false);
     }
@@ -213,8 +209,7 @@ function Login() {
         setMensaje(res.mensaje || "Se envió un código a tu correo. Ingrésalo para continuar.");
       }
     } catch (err) {
-      setEsError(true);
-      setMensaje(err.response?.data?.detail || "Credenciales incorrectas o no eres administrador.");
+      manejarError(err, "Credenciales incorrectas o no eres administrador.");
     } finally {
       setCargando(false);
     }
@@ -238,12 +233,7 @@ function Login() {
       setMensaje("Acceso de administrador concedido.");
       setTimeout(() => navigate("/"), 400);
     } catch (err) {
-      setEsError(true);
-      setMensaje(
-        err.esRolIncorrecto
-          ? err.message
-          : err.response?.data?.detail || "Código inválido o expirado."
-      );
+      manejarError(err, "Código inválido o expirado.");
     } finally {
       setCargando(false);
     }
@@ -310,6 +300,13 @@ function Login() {
             </div>
           )}
 
+          {bloqueo.bloqueado && (
+            <div className="mensaje-login error" role="alert">
+              <i className="bi bi-lock-fill"></i> Acceso bloqueado temporalmente por seguridad.
+              Podrás intentar de nuevo en <strong>{bloqueo.texto}</strong>.
+            </div>
+          )}
+
           {rol === "aprendiz" && (
             <form onSubmit={handleAprendiz}>
               <div>
@@ -342,7 +339,7 @@ function Login() {
                   </button>
                 </div>
               </div>
-              <button type="submit" disabled={cargando}>
+              <button type="submit" disabled={cargando || bloqueo.bloqueado}>
                 {cargando ? "Ingresando..." : "Iniciar sesión"}
               </button>
             </form>
@@ -380,7 +377,7 @@ function Login() {
                   </button>
                 </div>
               </div>
-              <button type="submit" disabled={cargando}>
+              <button type="submit" disabled={cargando || bloqueo.bloqueado}>
                 {cargando ? "Ingresando..." : "Iniciar sesión"}
               </button>
             </form>
@@ -427,7 +424,7 @@ function Login() {
                   required
                 />
               </div>
-              <button type="submit" disabled={cargando}>
+              <button type="submit" disabled={cargando || bloqueo.bloqueado}>
                 {cargando ? "Creando..." : "Crear contraseña e ingresar"}
               </button>
               <button
@@ -471,7 +468,7 @@ function Login() {
                   </button>
                 </div>
               </div>
-              <button type="submit" disabled={cargando}>
+              <button type="submit" disabled={cargando || bloqueo.bloqueado}>
                 {cargando ? "Ingresando..." : "Iniciar sesión"}
               </button>
               <button
@@ -519,7 +516,7 @@ function Login() {
                   </button>
                 </div>
               </div>
-              <button type="submit" disabled={cargando}>
+              <button type="submit" disabled={cargando || bloqueo.bloqueado}>
                 {cargando ? "Validando..." : "Continuar"}
               </button>
             </form>
@@ -538,7 +535,7 @@ function Login() {
                   autoFocus
                 />
               </div>
-              <button type="submit" disabled={cargando}>
+              <button type="submit" disabled={cargando || bloqueo.bloqueado}>
                 {cargando ? "Verificando..." : "Verificar e ingresar"}
               </button>
               <button

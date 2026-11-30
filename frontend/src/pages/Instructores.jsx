@@ -5,6 +5,7 @@ import { listarResultadosAprendizaje } from "../services/resultadoAprendizajeSer
 import { resolverPeriodoOperativoAprendiz } from "../utils/periodoAprendiz";
 import { esAdmin as esAdminSesion, obtenerUsuarioSesion } from "../utils/sesion";
 import { mediaUrl } from "../utils/mediaUrl";
+import { mensajeError } from "../api/axiosConfig";
 import "../styles/Instructores.css";
 
 function Instructores() {
@@ -19,6 +20,7 @@ function Instructores() {
   const [archivoCarga, setArchivoCarga] = useState(null);
   const [enviandoCarga, setEnviandoCarga] = useState(false);
   const [resultadoCarga, setResultadoCarga] = useState(null);
+  const [errorCarga, setErrorCarga] = useState("");
   const [mapaRA, setMapaRA] = useState({}); // id_resultado -> nombre
   const [enviandoCorreosInst, setEnviandoCorreosInst] = useState(false);
   const [enviandoCorreoUnoInst, setEnviandoCorreoUnoInst] = useState(null);
@@ -78,18 +80,38 @@ function Instructores() {
       alert("Selecciona un archivo CSV.");
       return;
     }
+    let antes = null;
     try {
       setEnviandoCarga(true);
       setResultadoCarga(null);
+      setErrorCarga("");
+      antes = (await listarInstructores(true).catch(() => null))?.length ?? null;
       const fd = new FormData();
       fd.append("archivo", archivoCarga);
       const res = await cargaMasivaInstructores(fd);
       setResultadoCarga(res);
       setArchivoCarga(null);
+      if (e.target?.reset) e.target.reset();
       await cargarInstructores();
     } catch (err) {
-      const d = err.response?.data?.detail;
-      alert(typeof d === "string" ? d : "Error en la carga masiva.");
+      if (!err.response && antes != null) {
+        // Sin respuesta (tiempo agotado / red): verificar si el servidor sí guardó
+        try {
+          const despues = (await listarInstructores(true))?.length ?? 0;
+          if (despues > antes) {
+            setResultadoCarga({
+              mensaje: `Carga completada: se registraron ${despues - antes} instructor(es). ` +
+                "(El servidor tardó en responder, pero los datos sí se guardaron.)",
+            });
+            setArchivoCarga(null);
+            await cargarInstructores();
+            return;
+          }
+        } catch {
+          /* se informa abajo */
+        }
+      }
+      setErrorCarga(mensajeError(err, "Error en la carga masiva."));
     } finally {
       setEnviandoCarga(false);
     }
@@ -293,12 +315,29 @@ function Instructores() {
               onChange={(e) => setArchivoCarga(e.target.files?.[0] || null)}
             />
             <button type="submit" className="btn-nuevo" disabled={enviandoCarga || !archivoCarga}>
-              {enviandoCarga ? "Cargando..." : "Subir archivo"}
+              {enviandoCarga ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                  Cargando... no cierres la página
+                </>
+              ) : (
+                "Subir archivo"
+              )}
             </button>
           </form>
+          {enviandoCarga && (
+            <div className="aviso-carga aviso-carga-info" role="status">
+              <i className="bi bi-hourglass-split"></i> Procesando el archivo; te avisaremos cuando termine.
+            </div>
+          )}
+          {errorCarga && (
+            <div className="aviso-carga aviso-carga-error" role="alert">
+              <i className="bi bi-exclamation-triangle-fill"></i> {errorCarga}
+            </div>
+          )}
           {resultadoCarga && (
-            <div style={{ marginTop: 12, fontSize: 14 }}>
-              <strong>{resultadoCarga.mensaje}</strong>
+            <div className="aviso-carga aviso-carga-exito" role="status">
+              <i className="bi bi-check-circle-fill"></i> <strong>{resultadoCarga.mensaje}</strong>
               {resultadoCarga.detalle_errores?.length > 0 && (
                 <ul style={{ marginTop: 6 }}>
                   {resultadoCarga.detalle_errores.slice(0, 8).map((er, idx) => (

@@ -6,6 +6,7 @@ import {
   eliminarPregunta,
   cargarPreguntasDesdeExcel,
 } from "../services/Preguntaservice";
+import { mensajeError } from "../api/axiosConfig";
 import "../styles/Preguntas.css";
 import "../styles/Instructores.css";
 
@@ -21,6 +22,7 @@ function Preguntas() {
   const [formulario, setFormulario] = useState(FORM_VACIO);
   const [guardando, setGuardando] = useState(false);
   const [cargandoExcel, setCargandoExcel] = useState(false);
+  const [avisoCarga, setAvisoCarga] = useState(null); // { tipo, texto }
 
   const cargarPreguntas = async () => {
     try {
@@ -51,17 +53,36 @@ function Preguntas() {
       ? "Se desactivarán las preguntas actuales y se cargarán solo las del Excel. ¿Continuar?"
       : "Se agregarán las preguntas del Excel (las que ya existan por texto se omiten). ¿Continuar?";
     if (!window.confirm(msg)) return;
+    const antes = preguntas.length;
     try {
       setCargandoExcel(true);
       setError("");
+      setAvisoCarga(null);
       const res = await cargarPreguntasDesdeExcel(file, reemplazar);
-      alert(res.mensaje || "Preguntas cargadas desde Excel.");
+      setAvisoCarga({ tipo: "exito", texto: res.mensaje || "Preguntas cargadas desde Excel." });
       await cargarPreguntas();
     } catch (err) {
       console.error(err);
-      setError(
-        err.response?.data?.detail || "No se pudieron cargar las preguntas desde el Excel."
-      );
+      if (!err.response) {
+        // Sin respuesta: verificar si el servidor sí guardó las preguntas
+        try {
+          const datos = await listarPreguntas();
+          if ((datos?.length || 0) !== antes) {
+            setAvisoCarga({
+              tipo: "exito",
+              texto: "Carga completada (el servidor tardó en responder, pero las preguntas sí se guardaron).",
+            });
+            await cargarPreguntas();
+            return;
+          }
+        } catch {
+          /* se informa abajo */
+        }
+      }
+      setAvisoCarga({
+        tipo: "error",
+        texto: mensajeError(err, "No se pudieron cargar las preguntas desde el Excel."),
+      });
     } finally {
       setCargandoExcel(false);
     }
@@ -200,6 +221,20 @@ function Preguntas() {
             />
           </label>
         </div>
+        {cargandoExcel && (
+          <div className="aviso-carga aviso-carga-info" role="status">
+            <i className="bi bi-hourglass-split"></i> Procesando el archivo; te avisaremos cuando termine.
+          </div>
+        )}
+        {avisoCarga && (
+          <div className={`aviso-carga aviso-carga-${avisoCarga.tipo}`} role="status">
+            <i className={`bi ${avisoCarga.tipo === "error" ? "bi-exclamation-triangle-fill" : "bi-check-circle-fill"}`}></i>{" "}
+            {avisoCarga.texto}
+            <button type="button" className="aviso-cerrar" onClick={() => setAvisoCarga(null)} aria-label="Cerrar">
+              <i className="bi bi-x-lg"></i>
+            </button>
+          </div>
+        )}
       </div>
       <div className="encabezado mb-4">
         <div>

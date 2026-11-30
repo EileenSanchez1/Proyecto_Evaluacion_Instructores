@@ -85,6 +85,32 @@ def ensure_extra_columns():
         print(f"[schema] Aviso ensure_extra_columns: {e}")
 
 
+def ensure_ficha_activo():
+    """Columna `activo` en fichas (soft-delete). Cada sentencia en su propia transacción
+    para que un fallo (p. ej. SQLite sin IF NOT EXISTS) no aborte las demás."""
+    from sqlalchemy import text
+
+    for stmt in (
+        "ALTER TABLE fichas ADD COLUMN IF NOT EXISTS activo BOOLEAN DEFAULT TRUE",
+        "ALTER TABLE fichas ADD COLUMN activo BOOLEAN DEFAULT 1",  # SQLite local
+    ):
+        try:
+            with engine.begin() as conn:
+                conn.execute(text(stmt))
+            break
+        except Exception:
+            continue
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("UPDATE fichas SET activo = TRUE WHERE activo IS NULL"))
+    except Exception:
+        try:
+            with engine.begin() as conn:
+                conn.execute(text("UPDATE fichas SET activo = 1 WHERE activo IS NULL"))
+        except Exception as e:
+            print(f"[schema] Aviso fichas.activo: {e}")
+
+
 def _admin_initial_password() -> str:
     """Password del admin semilla. En producción debe venir de ADMIN_INITIAL_PASSWORD."""
     env = (os.getenv("APP_ENV") or os.getenv("ENVIRONMENT") or "development").strip().lower()
@@ -137,12 +163,45 @@ print(f"[CORS] origins={allow_origins}")
 
 
 # =========================
+# Errores 500 con mensaje JSON
+# =========================
+# Sin esto, un error interno llega al navegador sin cabeceras CORS y el
+# frontend solo ve "Network Error" (parece que no pasó nada).
+from fastapi import Request  # noqa: E402
+from fastapi.responses import JSONResponse  # noqa: E402
+
+
+@app.exception_handler(Exception)
+async def _error_no_controlado(request: Request, exc: Exception):
+    print(f"[ERROR] {request.method} {request.url.path}: {type(exc).__name__}: {exc}")
+    # El handler de Exception corre fuera de CORSMiddleware: añadir cabeceras a mano
+    headers = {}
+    origin = request.headers.get("origin")
+    if origin and ("*" in allow_origins or origin in allow_origins):
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Vary"] = "Origin"
+        if _cors_credentials:
+            headers["Access-Control-Allow-Credentials"] = "true"
+    return JSONResponse(
+        headers=headers,
+        status_code=500,
+        content={
+            "detail": (
+                "Ocurrió un error interno en el servidor. Intenta de nuevo; "
+                "si persiste, contacta al administrador."
+            )
+        },
+    )
+
+
+# =========================
 # STARTUP - Auto seed roles + admin
 # =========================
 @app.on_event("startup")
 def startup():
     create_db_and_tables()
     ensure_extra_columns()
+    ensure_ficha_activo()
     _seed_roles_y_admin()
 
 

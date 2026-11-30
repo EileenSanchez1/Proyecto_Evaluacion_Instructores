@@ -45,13 +45,15 @@ class FichaService:
     def listar(
         session: Session,
         offset: int = 0,
-        limit: int = 100
+        limit: int = 100,
+        solo_activas: bool = False,
     ) -> List[Ficha]:
 
         return FichaRepository.listar(
             session,
             offset,
-            limit
+            limit,
+            solo_activas,
         )
 
     @staticmethod
@@ -94,9 +96,35 @@ class FichaService:
     def eliminar(
         session: Session,
         ficha_id: int
-    ) -> bool:
+    ) -> Optional[str]:
+        """
+        Elimina o desactiva una ficha.
+        - Sin aprendices ni instructores asignados → se borra ("eliminada").
+        - Con datos asociados → se desactiva para conservar el historial
+          de evaluaciones ("desactivada").
+        - None si la ficha no existe.
+        """
+        ficha = FichaRepository.buscar(session, ficha_id)
+        if not ficha:
+            return None
 
-        return FichaRepository.eliminar(
-            session,
-            ficha_id
-        )
+        if FichaRepository.tiene_dependencias(session, ficha_id):
+            FichaRepository.cambiar_estado(session, ficha_id, False)
+            return "desactivada"
+
+        try:
+            FichaRepository.eliminar(session, ficha_id)
+            return "eliminada"
+        except Exception:
+            # Cualquier otra relación en BD (p. ej. registros antiguos): desactivar
+            session.rollback()
+            FichaRepository.cambiar_estado(session, ficha_id, False)
+            return "desactivada"
+
+    @staticmethod
+    def cambiar_estado(
+        session: Session,
+        ficha_id: int,
+        activo: bool,
+    ) -> Optional[Ficha]:
+        return FichaRepository.cambiar_estado(session, ficha_id, activo)

@@ -4,7 +4,9 @@ import {
   crearFicha,
   actualizarFicha,
   eliminarFicha,
+  reactivarFicha,
 } from "../services/FichaServices";
+import { mensajeError } from "../api/axiosConfig";
 import {
   listarAprendices,
   listarAprendicesPorFicha,
@@ -39,6 +41,10 @@ function Fichas() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
+  // Filtro de estado de fichas: activas | inactivas | todas
+  const [filtroEstado, setFiltroEstado] = useState("activas");
+  const [avisoFichas, setAvisoFichas] = useState(null); // { tipo: "exito"|"error", texto }
+  const [errorCarga, setErrorCarga] = useState("");
 
   const [mostrarModal, setMostrarModal] = useState(false);
   const [editando, setEditando] = useState(null);
@@ -119,14 +125,18 @@ function Fichas() {
   const contarAprendices = (idFicha) =>
     aprendices.filter((a) => a.id_ficha === idFicha).length;
 
+  const fichaActiva = (f) => f.activo !== false;
   const texto = busqueda.toLowerCase().trim();
   const fichasFiltradas = fichas.filter((f) => {
+    if (filtroEstado === "activas" && !fichaActiva(f)) return false;
+    if (filtroEstado === "inactivas" && fichaActiva(f)) return false;
     if (!texto) return true;
     return (
-      f.numero_ficha.toLowerCase().includes(texto) ||
-      f.programa.toLowerCase().includes(texto)
+      String(f.numero_ficha || "").toLowerCase().includes(texto) ||
+      String(f.programa || "").toLowerCase().includes(texto)
     );
   });
+  const totalInactivas = fichas.filter((f) => !fichaActiva(f)).length;
 
   const abrirCrear = () => {
     setEditando(null);
@@ -182,16 +192,50 @@ function Fichas() {
     }
   };
 
-  const manejarEliminar = async (id) => {
-    if (!window.confirm("Eliminar esta ficha? Se perderan las asignaciones de instructores y aprendices.")) {
-      return;
-    }
+  const manejarEliminar = async (ficha) => {
+    const conDatos = contarAprendices(ficha.id_ficha) > 0;
+    const pregunta = conDatos
+      ? `¿Eliminar la ficha ${ficha.numero_ficha}?\n\n` +
+        "Tiene aprendices asociados, por eso se DESACTIVARÁ (no se borra el historial de evaluaciones). " +
+        "Podrás reactivarla después desde el filtro «Inactivas»."
+      : `¿Eliminar la ficha ${ficha.numero_ficha}?\n\n` +
+        "Si no tiene aprendices ni instructores se eliminará definitivamente; " +
+        "si tiene datos asociados se desactivará.";
+    if (!window.confirm(pregunta)) return;
     try {
-      await eliminarFicha(id);
-      await cargarDatos();
+      setAvisoFichas(null);
+      const res = await eliminarFicha(ficha.id_ficha);
+      // Actualizar la lista de inmediato (sin esperar recarga)
+      if (res?.accion === "desactivada") {
+        setFichas((prev) =>
+          prev.map((f) => (f.id_ficha === ficha.id_ficha ? { ...f, activo: false } : f))
+        );
+      } else {
+        setFichas((prev) => prev.filter((f) => f.id_ficha !== ficha.id_ficha));
+      }
+      setAvisoFichas({
+        tipo: "exito",
+        texto:
+          res?.mensaje ||
+          (res?.accion === "desactivada" ? "Ficha desactivada." : "Ficha eliminada correctamente."),
+      });
+      cargarDatos();
     } catch (err) {
-      const detalle = err.response?.data?.detail;
-      alert(typeof detalle === "string" ? detalle : "Error al eliminar la ficha.");
+      setAvisoFichas({ tipo: "error", texto: mensajeError(err, "No se pudo eliminar la ficha.") });
+    }
+  };
+
+  const manejarReactivarFicha = async (ficha) => {
+    if (!window.confirm(`¿Reactivar la ficha ${ficha.numero_ficha}?`)) return;
+    try {
+      setAvisoFichas(null);
+      await reactivarFicha(ficha.id_ficha);
+      setFichas((prev) =>
+        prev.map((f) => (f.id_ficha === ficha.id_ficha ? { ...f, activo: true } : f))
+      );
+      setAvisoFichas({ tipo: "exito", texto: `Ficha ${ficha.numero_ficha} reactivada.` });
+    } catch (err) {
+      setAvisoFichas({ tipo: "error", texto: mensajeError(err, "No se pudo reactivar la ficha.") });
     }
   };
 
@@ -649,9 +693,11 @@ function Fichas() {
       setError("Selecciona un archivo Excel (.xlsx) o CSV.");
       return;
     }
+    const antes = aprendices.length;
     try {
       setEnviandoCarga(true);
       setError("");
+      setErrorCarga("");
       setResultadoCarga(null);
       const fd = new FormData();
       fd.append("archivo", archivoCarga);
@@ -663,10 +709,30 @@ function Fichas() {
       const res = await cargaMasivaAprendices(fd);
       setResultadoCarga(res);
       setArchivoCarga(null);
+      if (e.target?.reset) e.target.reset();
       await cargarDatos();
     } catch (err) {
-      const detalle = err.response?.data?.detail;
-      setError(typeof detalle === "string" ? detalle : "Error en la carga masiva.");
+      if (!err.response) {
+        // Sin respuesta (tiempo agotado / red): la carga pudo terminar en el servidor.
+        // Se consulta de nuevo para informar el resultado real.
+        try {
+          const lista = await listarAprendices();
+          setAprendices(lista);
+          const nuevos = (lista?.length || 0) - antes;
+          if (nuevos > 0) {
+            setResultadoCarga({
+              mensaje: `Carga completada: se registraron ${nuevos} aprendiz(ces). ` +
+                "(El servidor tardó en responder, pero los datos sí se guardaron.)",
+            });
+            setArchivoCarga(null);
+            await cargarDatos();
+            return;
+          }
+        } catch {
+          /* se informa abajo */
+        }
+      }
+      setErrorCarga(mensajeError(err, "Error en la carga masiva."));
     } finally {
       setEnviandoCarga(false);
     }
@@ -802,13 +868,31 @@ function Fichas() {
           </div>
           <div style={{ alignSelf: "flex-end" }}>
             <button type="submit" className="btn btn-success" disabled={enviandoCarga}>
-              {enviandoCarga ? "Cargando..." : "Subir aprendices"}
+              {enviandoCarga ? (
+                <>
+                  <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                  Cargando... no cierres la página
+                </>
+              ) : (
+                "Subir aprendices"
+              )}
             </button>
           </div>
         </form>
+        {enviandoCarga && (
+          <div className="aviso-carga aviso-carga-info" role="status">
+            <i className="bi bi-hourglass-split"></i> Procesando el archivo. Con muchas filas puede
+            tardar unos segundos; te avisaremos cuando termine.
+          </div>
+        )}
+        {errorCarga && (
+          <div className="aviso-carga aviso-carga-error" role="alert">
+            <i className="bi bi-exclamation-triangle-fill"></i> {errorCarga}
+          </div>
+        )}
         {resultadoCarga && (
-          <div style={{ marginTop: 12, padding: 12, background: "#f0fdf4", borderRadius: 8 }}>
-            <strong>{resultadoCarga.mensaje}</strong>
+          <div className="aviso-carga aviso-carga-exito" role="status">
+            <i className="bi bi-check-circle-fill"></i> <strong>{resultadoCarga.mensaje}</strong>
             {resultadoCarga.detalle_errores?.length > 0 && (
               <ul style={{ marginTop: 8 }}>
                 {resultadoCarga.detalle_errores.slice(0, 10).map((er, idx) => (
@@ -830,7 +914,33 @@ function Fichas() {
             onChange={(e) => setBusqueda(e.target.value)}
           />
         </div>
+        <div className="filtro-estado-fichas" role="group" aria-label="Filtrar por estado">
+          {[
+            { id: "activas", label: "Activas" },
+            { id: "inactivas", label: `Inactivas${totalInactivas ? ` (${totalInactivas})` : ""}` },
+            { id: "todas", label: "Todas" },
+          ].map((op) => (
+            <button
+              key={op.id}
+              type="button"
+              className={filtroEstado === op.id ? "activo" : ""}
+              onClick={() => setFiltroEstado(op.id)}
+            >
+              {op.label}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {avisoFichas && (
+        <div className={`aviso-carga aviso-carga-${avisoFichas.tipo}`} role="status">
+          <i className={`bi ${avisoFichas.tipo === "error" ? "bi-exclamation-triangle-fill" : "bi-check-circle-fill"}`}></i>{" "}
+          {avisoFichas.texto}
+          <button type="button" className="aviso-cerrar" onClick={() => setAvisoFichas(null)} aria-label="Cerrar">
+            <i className="bi bi-x-lg"></i>
+          </button>
+        </div>
+      )}
 
       {!cargando && !error && (
         <p className="contador-resultados">
@@ -857,11 +967,15 @@ function Fichas() {
       {!cargando && fichasFiltradas.length > 0 && (
         <div className="grid-fichas">
           {fichasFiltradas.map((ficha) => (
-            <div className="ficha-card ficha-item" key={ficha.id_ficha}>
+            <div
+              className={`ficha-card ficha-item ${fichaActiva(ficha) ? "" : "ficha-inactiva"}`}
+              key={ficha.id_ficha}
+            >
               <div className="ficha-encabezado-card">
                 <div className="ficha-numero">
                   <i className="bi bi-hash"></i>
                   {ficha.numero_ficha}
+                  {!fichaActiva(ficha) && <span className="badge-ficha-inactiva">Inactiva</span>}
                 </div>
                 <span className="badge-aprendices">
                   <i className="bi bi-people"></i> {contarAprendices(ficha.id_ficha)}
@@ -884,9 +998,15 @@ function Fichas() {
                 <button className="btn-outline-primary" onClick={() => abrirEditar(ficha)}>
                   <i className="bi bi-pencil"></i> Editar
                 </button>
-                <button className="btn-outline-danger" onClick={() => manejarEliminar(ficha.id_ficha)}>
-                  <i className="bi bi-trash"></i> Eliminar
-                </button>
+                {fichaActiva(ficha) ? (
+                  <button className="btn-outline-danger" onClick={() => manejarEliminar(ficha)}>
+                    <i className="bi bi-trash"></i> Eliminar
+                  </button>
+                ) : (
+                  <button className="btn-outline-success" onClick={() => manejarReactivarFicha(ficha)}>
+                    <i className="bi bi-arrow-counterclockwise"></i> Reactivar
+                  </button>
+                )}
               </div>
             </div>
           ))}

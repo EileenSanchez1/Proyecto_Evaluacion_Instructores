@@ -1,0 +1,295 @@
+/*
+  Global.css — ajustes generales y DISEÑO RESPONSIVE.
+  Se importa al final de main.jsx, después de los estilos de cada página,
+  para que el sistema se vea bien en computador, tablet y celular.
+*/
+
+/* ── Base ─────────────────────────────────────────────── */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.main-content {
+  overflow-x: hidden;
+}
+
+.main-content > * {
+  max-width: 100%;
+}
+
+/* Textos largos (correos, programas) no deben desbordar las tarjetas */
+.ficha-card,
+.instructor-card,
+.evaluacion-card,
+.home-stat-card,
+.card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Pestañas del login: sin el margen superior de los botones del formulario */
+.lado-formulario .login-tabs button {
+  margin-top: 0;
+  width: auto;
+}
+
+/* Avisos de carga masiva / acciones */
+.aviso-carga {
+  position: relative;
+  margin: 12px 0;
+  padding: 12px 40px 12px 14px;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.aviso-carga i {
+  margin-right: 4px;
+}
+
+.aviso-carga ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.aviso-carga-exito {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #14532d;
+}
+
+.aviso-carga-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.aviso-carga-info {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+}
+
+.aviso-cerrar {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+
+
+/* ── Tablet (≤ 992px) ─────────────────────────────────── */
+@media (max-width: 992px) {
+  .pagina-estructura {
+    padding: 24px 20px;
+  }
+
+  .pagina-evaluaciones {
+    padding: 20px 16px;
+  }
+}
+
+/* ── Celular (≤ 768px) ────────────────────────────────── */
+@media (max-width: 768px) {
+  .pagina-fichas,
+  .pagina-instructores,
+  .pagina-formulario,
+  .pagina-estructura,
+  .pagina-evaluaciones,
+  .container-fluid.py-4,
+  .page-content {
+    padding: 16px 12px !important;
+  }
+
+  /* Encabezados de página: título arriba, botones abajo a lo ancho */
+  .encabezado,
+  .encabezado-evaluacion,
+  .pagina-estructura .encabezado {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .encabezado > button,
+  .encabezado > a,
+  .encabezado .btn,
+  .encabezado-evaluacion > button,
+  .encabezado-evaluacion > a {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .titulo,
+  .titulo-rojo,
+  .titulo-principal {
+    font-size: 1.45rem !important;
+    line-height: 1.25;
+  }
+
+  .subtitulo,
+  .subtitulo-principal {
+    font-size: 0.92rem;
+  }
+
+  /* Barras de búsqueda y filtros apiladas */
+  .barra-superior {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .buscador {
+    max-width: none;
+    flex: 1 1 auto;
+    width: 100%;
+  }
+
+  .form-inline-card {
+    padding: 14px !important;
+  }
+
+  .form-inline-row {
+    flex-direction: column;
+    align-items: stretch !important;
+  }
+
+  .form-inline-row > div {
+    width: 100%;
+    align-self: stretch !important;
+  }
+
+  .form-inline-row button,
+  .form-inline-row input,
+  .form-inline-row select {
+    width: 100%;
+  }
+
+  /* Campos: 16px evita el zoom automático de iPhone al escribir */
+  .main-content input:not([type="checkbox"]):not([type="radio"]),
+  .main-content select,
+  .main-content textarea,
+  .contenedor-login input {
+    font-size: 16px;
+    max-width: 100%;
+  }
+
+  /* Tablas: desplazamiento horizontal dentro de su tarjeta (no desbordan la página) */
+  .main-content table:not(.tabla-historial-responsive) {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Modales a casi pantalla completa */
+  .modal-overlay {
+    padding: 10px !important;
+    align-items: flex-start !important;
+    overflow-y: auto;
+  }
+
+  .modal-caja,
+  .modal-caja-grande {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none;
+    margin: 0 auto;
+  }
+
+  .modal-body {
+    padding: 14px !important;
+    overflow-x: hidden;
+  }
+
+  .modal-dialog {
+    margin: 0.5rem;
+  }
+
+  /* Navbar: el nombre del sistema se recorta en vez de empujar los botones */
+  .navbar-logo {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .navbar-logo span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Bloques con estilos en línea anchos (selects, tarjetas) */
+  .main-content select {
+    min-width: 0 !important;
+  }
+
+  /* Login en celular */
+  .contenedor-login {
+    padding: 12px;
+    align-items: flex-start;
+  }
+
+  .tarjeta-login {
+    max-width: 100%;
+    border-radius: 16px;
+  }
+
+  .lado-imagen {
+    padding: 24px 16px;
+  }
+
+  .lado-imagen h2 {
+    font-size: 1.4rem;
+    margin-bottom: 8px;
+  }
+
+  .logo-sena {
+    width: 80px;
+    margin-bottom: 12px;
+  }
+
+  .lado-formulario {
+    padding: 24px 18px !important;
+  }
+
+  .lado-formulario h1 {
+    font-size: 1.6rem;
+  }
+
+  .lado-formulario .subtitulo {
+    margin-bottom: 18px;
+  }
+}
+
+/* ── Celulares pequeños (≤ 400px) ─────────────────────── */
+@media (max-width: 400px) {
+  .grid-fichas,
+  .grid-instructores,
+  .grid-evaluaciones,
+  .novedades-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .titulo,
+  .titulo-rojo,
+  .titulo-principal {
+    font-size: 1.3rem !important;
+  }
+
+  .login-tabs button {
+    min-width: 0 !important;
+    font-size: 0.82rem !important;
+    padding: 0.5rem 0.4rem !important;
+  }
+}

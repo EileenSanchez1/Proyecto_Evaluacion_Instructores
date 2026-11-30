@@ -3,7 +3,7 @@ import api from "../api/axiosConfig";
 const API_URL = "/resultados-aprendizaje";
 
 export const listarResultadosAprendizaje = async () => {
-  const response = await api.get(API_URL);
+  const response = await api.get(`${API_URL}/`);
   return response.data;
 };
 

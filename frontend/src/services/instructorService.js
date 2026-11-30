@@ -1,4 +1,4 @@
-import api from "../api/axiosConfig";
+import api, { TIMEOUT_CARGA_MASIVA } from "../api/axiosConfig";
 
 const API_URL = "/instructores/";
 
@@ -111,19 +111,20 @@ export const reactivarInstructor = async (id) => {
 export const cargaMasivaInstructores = async (formData) => {
   const response = await api.post(`${API_URL}carga-masiva`, formData, {
     headers: { "Content-Type": "multipart/form-data" },
+    timeout: TIMEOUT_CARGA_MASIVA,
   });
   return response.data;
 };
 
 /** Envía credenciales a instructores pendientes (o a uno) */
 export const reenviarCorreosInstructores = async (params = {}) => {
-  const response = await api.post(`${API_URL}reenviar-correos`, null, { params });
+  const response = await api.post(`${API_URL}reenviar-correos`, null, { timeout: TIMEOUT_CARGA_MASIVA, params });
   return response.data;
 };
 
 export const reenviarCorreoInstructor = async (idInstructor) => {
   const response = await api.post(`${API_URL}reenviar-correos`, null, {
-    params: { id_instructor: idInstructor },
+    timeout: TIMEOUT_CARGA_MASIVA, params: { id_instructor: idInstructor },
   });
   return response.data;
 };

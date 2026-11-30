@@ -1,4 +1,4 @@
-import api from "../api/axiosConfig";
+import api, { TIMEOUT_CARGA_MASIVA } from "../api/axiosConfig";
 
 const API_URL = "/aprendices";
 
@@ -47,6 +47,7 @@ export const cargaMasivaAprendices = async (formData) => {
   }
   const response = await api.post(`${API_URL}/carga-masiva`, formData, {
     headers: { "Content-Type": "multipart/form-data" },
+    timeout: TIMEOUT_CARGA_MASIVA,
   });
   return response.data;
 };
@@ -56,7 +57,7 @@ export const reenviarCorreosFicha = async (idFicha, params = {}) => {
   const response = await api.post(
     `${API_URL}/por-ficha/${idFicha}/reenviar-correos`,
     null,
-    { params }
+    { timeout: TIMEOUT_CARGA_MASIVA, params }
   );
   return response.data;
 };
@@ -66,7 +67,7 @@ export const reenviarCorreoAprendiz = async (idFicha, idAprendiz) => {
   const response = await api.post(
     `${API_URL}/por-ficha/${idFicha}/reenviar-correos`,
     null,
-    { params: { id_aprendiz: idAprendiz } }
+    { timeout: TIMEOUT_CARGA_MASIVA, params: { id_aprendiz: idAprendiz } }
   );
   return response.data;
 };

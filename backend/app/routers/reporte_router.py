@@ -69,6 +69,40 @@ def reporte_dashboard(
     return reporte_service.dashboard(session, periodo_id, ficha_id, instructor_id)
 
 
+@router.get("/historial/filtros", dependencies=ADMIN)
+def filtros_historial(session: Session = Depends(get_session)):
+    """
+    Opciones de filtro para el panel de Evaluaciones (Admin/Coordinador):
+    TODOS los periodos y TODAS las fichas, activos e inactivos.
+    """
+    from sqlmodel import select
+    from app.models.ficha import Ficha
+    from app.models.periodo import Periodo
+
+    periodos = session.exec(select(Periodo).order_by(Periodo.fecha_inicio.desc())).all()
+    fichas = session.exec(select(Ficha).order_by(Ficha.numero_ficha)).all()
+    return {
+        "periodos": [
+            {
+                "id_periodo": p.id_periodo,
+                "nombre": p.nombre,
+                "estado": p.estado,
+                "activo": str(p.estado or "").strip().lower() == "activo",
+            }
+            for p in periodos
+        ],
+        "fichas": [
+            {
+                "id_ficha": f.id_ficha,
+                "numero_ficha": f.numero_ficha,
+                "programa": f.programa,
+                "activo": bool(getattr(f, "activo", True)),
+            }
+            for f in fichas
+        ],
+    }
+
+
 @router.get("/historial", dependencies=ADMIN)
 def historial_evaluaciones(
     periodo_id: Optional[int] = Query(None),
