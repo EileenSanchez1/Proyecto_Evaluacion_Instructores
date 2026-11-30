@@ -558,3 +558,53 @@
     flex: 1;
   }
 }
+
+/* ============================================
+   FIX: botones de las tarjetas de fichas
+   (el texto se partía letra por letra)
+   ============================================ */
+
+/* Tarjetas un poco más anchas: máximo 4 por fila en pantallas grandes */
+.grid-fichas {
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: stretch;
+  gap: 8px;
+}
+
+.acciones button {
+  flex: 1 1 0;
+  min-width: max-content;   /* nunca más angosto que su texto */
+  height: 40px;
+  padding: 0 12px;
+  white-space: nowrap;      /* el texto no se parte */
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.acciones button i {
+  flex-shrink: 0;
+}
+
+/* Tarjeta muy angosta: "Ver detalle" ocupa toda la fila y los otros dos van debajo */
+@container (max-width: 300px) {
+  .acciones button:first-child {
+    flex-basis: 100%;
+  }
+}
+
+/* Celular: un botón por fila */
+@media (max-width: 576px) {
+  .grid-fichas {
+    grid-template-columns: 1fr;
+  }
+
+  .acciones button {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}
