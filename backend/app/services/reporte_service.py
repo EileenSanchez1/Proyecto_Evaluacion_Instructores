@@ -43,11 +43,14 @@ def fecha_iso(fecha):
 # ── dashboard ────────────────────────────────────────────────────────────────
 
 def _dashboard_vacio(total_evaluaciones: int) -> dict:
+    """Sin evaluaciones para los filtros: todo en 0 (antes promedio 0 se mostraba como -25%)."""
     return {
-        "promedio_general": 0,
+        "promedio_general": None,
+        "porcentaje_general": 0,
         "total_evaluaciones": total_evaluaciones,
         "instructores_evaluados": 0,
         "detalle_instructores": [],
+        "sin_datos": True,
     }
 
 
@@ -80,7 +83,12 @@ def dashboard(
     if periodo_id:
         statement = statement.where(Evaluacion.id_periodo == periodo_id)
     if ficha_id:
-        statement = statement.join(Aprendiz).where(Aprendiz.id_ficha == ficha_id)
+        statement = statement.join(
+            Aprendiz, Evaluacion.id_aprendiz == Aprendiz.id_aprendiz
+        ).where(Aprendiz.id_ficha == ficha_id)
+    if instructor_id:
+        # Contar solo las evaluaciones hechas a ese instructor
+        statement = statement.where(Evaluacion.id_instructor == instructor_id)
     evaluaciones = session.exec(statement).all()
     if not evaluaciones:
         return _dashboard_vacio(0)
@@ -95,7 +103,11 @@ def dashboard(
 
     promedio_general = sum(r.respuesta for r in respuestas) / len(respuestas)
     detalle = _detalle_por_instructor(session, respuestas)
+    # Escala 1–5 → % (1 = 0 %, 5 = 100 %), nunca negativo
+    porcentaje = max(0.0, min(100.0, (promedio_general - 1) / 4 * 100))
     return {
+        "sin_datos": False,
+        "porcentaje_general": round(porcentaje, 1),
         "promedio_general": round(promedio_general, 2),
         "total_evaluaciones": len(evaluaciones),
         "instructores_evaluados": len(detalle),

@@ -14,6 +14,7 @@ import {
   descargarInstructorPdf,
 } from "../services/Reporteservice";
 import "../styles/Home.css";
+import "../styles/Reportes.css";
 
 function Reportes() {
   const [periodos, setPeriodos] = useState([]);
@@ -221,11 +222,78 @@ function Reportes() {
     }
   };
 
+  // Opciones de filtro: periodos y fichas ACTIVOS e INACTIVOS (el admin ve todo).
   useEffect(() => {
-    listarPeriodos().then(setPeriodos).catch(console.error);
-    listarFichas().then(setFichas).catch(console.error);
-    listarInstructores().then(setInstructores).catch(console.error);
+    let cancelado = false;
+    const cargarOpciones = async () => {
+      try {
+        const { data } = await api.get("/reportes/historial/filtros");
+        if (cancelado) return;
+        setPeriodos(Array.isArray(data?.periodos) ? data.periodos : []);
+        setFichas(Array.isArray(data?.fichas) ? data.fichas : []);
+      } catch {
+        const [p, f] = await Promise.all([
+          listarPeriodos().catch(() => []),
+          listarFichas().catch(() => []),
+        ]);
+        if (cancelado) return;
+        setPeriodos(Array.isArray(p) ? p : []);
+        setFichas(Array.isArray(f) ? f : []);
+      }
+      const inst = await listarInstructores(true).catch(() => listarInstructores().catch(() => []));
+      if (!cancelado) setInstructores(Array.isArray(inst) ? inst : []);
+    };
+    cargarOpciones();
+    return () => {
+      cancelado = true;
+    };
   }, []);
+
+  // ── Activo / inactivo para agrupar las opciones ──
+  const periodoActivo = (p) =>
+    p.activo === true || String(p.estado || "").trim().toLowerCase() === "activo";
+  const fichaActiva = (f) => f.activo !== false;
+  const instructorActivo = (i) => i.activo !== false;
+
+  const periodosActivos = periodos.filter(periodoActivo);
+  const periodosInactivos = periodos.filter((p) => !periodoActivo(p));
+  const fichasActivas = fichas.filter(fichaActiva);
+  const fichasInactivas = fichas.filter((f) => !fichaActiva(f));
+  const instructoresActivos = instructores.filter(instructorActivo);
+  const instructoresInactivos = instructores.filter((i) => !instructorActivo(i));
+
+  const nombrePeriodo = (id) => {
+    const p = periodos.find((x) => String(x.id_periodo) === String(id));
+    return p ? p.nombre : "";
+  };
+  const nombreFicha = (id) => {
+    const f = fichas.find((x) => String(x.id_ficha) === String(id));
+    return f ? f.numero_ficha : "";
+  };
+  const nombreInstructor = (id) => {
+    const i = instructores.find((x) => String(x.id_instructor) === String(id));
+    return i ? `${i.nombre} ${i.apellido}` : "";
+  };
+
+  /** Mensaje lógico cuando no hay evaluaciones para la combinación elegida */
+  const mensajeSinDatos = () => {
+    const partes = [];
+    if (filtros.ficha_id) partes.push(`la ficha ${nombreFicha(filtros.ficha_id)}`);
+    if (filtros.instructor_id) partes.push(`el instructor ${nombreInstructor(filtros.instructor_id)}`);
+    const quien = partes.length ? partes.join(" y ") : "el sistema";
+    const cuando = filtros.periodo_id ? ` en el periodo ${nombrePeriodo(filtros.periodo_id)}` : "";
+    if (filtros.ficha_id && !filtros.instructor_id) {
+      return `Los aprendices de ${quien} no realizaron evaluaciones${cuando}.`;
+    }
+    if (filtros.instructor_id) {
+      return `No hay evaluaciones registradas para ${quien}${cuando}.`;
+    }
+    return `No hay evaluaciones registradas${cuando}.`;
+  };
+
+  const limpiarFiltros = () =>
+    setFiltros({ periodo_id: "", ficha_id: "", instructor_id: "" });
+  const hayFiltros = Boolean(filtros.periodo_id || filtros.ficha_id || filtros.instructor_id);
 
   const cargarReporte = async () => {
     try {
@@ -239,7 +307,12 @@ function Reportes() {
       const response = await api.get("/reportes/dashboard", { params });
       setReporte(response.data);
     } catch (err) {
-      setError("No se pudo cargar el reporte.");
+      setReporte(null);
+      setError(
+        typeof err.response?.data?.detail === "string"
+          ? err.response.data.detail
+          : "No se pudo cargar el reporte."
+      );
     } finally {
       setCargando(false);
     }
@@ -289,9 +362,10 @@ function Reportes() {
   // Escala oficial: Siempre=100, Algunas=50, Nunca=0 → umbrales por %
   const aPorcentaje = (valor) => {
     const n = Number(valor);
-    if (!n || Number.isNaN(n)) return 0;
+    if (valor == null || valor === "" || !n || Number.isNaN(n)) return 0;
     if (n > 5) return Math.min(100, n);
-    return ((n - 1) / 4) * 100;
+    // Escala 1–5 → 0–100 %, nunca negativo (antes 0 daba -25 %)
+    return Math.max(0, Math.min(100, ((n - 1) / 4) * 100));
   };
 
   const getColorClass = (valor) => {
@@ -319,12 +393,14 @@ function Reportes() {
 
   /** Muestra porcentaje de desempeño (no nota 1–5) */
   const formatPromedio = (valor) => {
-    if (valor == null || valor === "") return "—";
+    if (valor == null || valor === "") return "0%";
     const n = Number(valor);
-    if (Number.isNaN(n)) return "—";
-    const pct = n > 5 ? Math.min(100, Math.round(n)) : Math.round(((n - 1) / 4) * 100);
-    return `${pct}%`;
+    if (Number.isNaN(n) || n <= 0) return "0%";
+    return `${Math.round(aPorcentaje(n))}%`;
   };
+
+  const sinDatos =
+    !!reporte && (reporte.sin_datos || !Number(reporte.total_evaluaciones));
 
   return (
     <div className="home-page">
@@ -342,7 +418,7 @@ function Reportes() {
           <h3><i className="bi bi-funnel"></i> Filtros de consulta</h3>
         </div>
         <div className="home-card-body">
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "16px" }}>
+          <div className="reportes-filtros-grid">
             <div>
               <label style={{ fontSize: "0.85rem", fontWeight: 600, color: "#374151", marginBottom: "6px", display: "block" }}>
                 Periodo
@@ -364,11 +440,24 @@ function Reportes() {
                 }}
               >
                 <option value="">Todos los periodos</option>
-                {periodos.map((p) => (
-                  <option key={p.id_periodo} value={p.id_periodo}>
-                    {p.nombre}
-                  </option>
-                ))}
+                {periodosActivos.length > 0 && (
+                  <optgroup label="Periodo activo">
+                    {periodosActivos.map((p) => (
+                      <option key={p.id_periodo} value={p.id_periodo}>
+                        {p.nombre} (Activo)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {periodosInactivos.length > 0 && (
+                  <optgroup label="Periodos inactivos">
+                    {periodosInactivos.map((p) => (
+                      <option key={p.id_periodo} value={p.id_periodo}>
+                        {p.nombre} (Inactivo)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
             <div>
@@ -392,11 +481,24 @@ function Reportes() {
                 }}
               >
                 <option value="">Todas las fichas</option>
-                {fichas.map((f) => (
-                  <option key={f.id_ficha} value={f.id_ficha}>
-                    {f.numero_ficha} - {f.programa}
-                  </option>
-                ))}
+                {fichasActivas.length > 0 && (
+                  <optgroup label="Fichas activas">
+                    {fichasActivas.map((f) => (
+                      <option key={f.id_ficha} value={f.id_ficha}>
+                        {f.numero_ficha} - {f.programa}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {fichasInactivas.length > 0 && (
+                  <optgroup label="Fichas inactivas">
+                    {fichasInactivas.map((f) => (
+                      <option key={f.id_ficha} value={f.id_ficha}>
+                        {f.numero_ficha} - {f.programa} (Inactiva)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
             <div>
@@ -420,14 +522,40 @@ function Reportes() {
                 }}
               >
                 <option value="">Todos los instructores</option>
-                {instructores.map((i) => (
-                  <option key={i.id_instructor} value={i.id_instructor}>
-                    {i.nombre} {i.apellido}
-                  </option>
-                ))}
+                {instructoresActivos.length > 0 && (
+                  <optgroup label="Instructores activos">
+                    {instructoresActivos.map((i) => (
+                      <option key={i.id_instructor} value={i.id_instructor}>
+                        {i.nombre} {i.apellido}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {instructoresInactivos.length > 0 && (
+                  <optgroup label="Instructores inactivos">
+                    {instructoresInactivos.map((i) => (
+                      <option key={i.id_instructor} value={i.id_instructor}>
+                        {i.nombre} {i.apellido} (Inactivo)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </div>
           </div>
+          {hayFiltros && (
+            <div className="reportes-filtros-pie">
+              <span>
+                <i className="bi bi-funnel-fill"></i> Filtrando:
+                {filtros.periodo_id && <strong> {nombrePeriodo(filtros.periodo_id)}</strong>}
+                {filtros.ficha_id && <strong> · Ficha {nombreFicha(filtros.ficha_id)}</strong>}
+                {filtros.instructor_id && <strong> · {nombreInstructor(filtros.instructor_id)}</strong>}
+              </span>
+              <button type="button" onClick={limpiarFiltros}>
+                <i className="bi bi-x-circle"></i> Limpiar filtros
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -446,14 +574,26 @@ function Reportes() {
 
       {reporte && !cargando && (
         <>
+          {sinDatos && (
+            <div className="reportes-sin-datos" role="status">
+              <i className="bi bi-info-circle-fill"></i>
+              <div>
+                <strong>Sin evaluaciones</strong>
+                <p>{mensajeSinDatos()}</p>
+              </div>
+            </div>
+          )}
+
           {/* ── Stats Cards ── */}
-          <section className="home-stats" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+          <section className="home-stats reportes-stats">
             <div className="home-stat-card">
-              <div className={`home-stat-icon home-stat-${getColorClass(reporte.promedio_general)}`}>
+              <div className={`home-stat-icon home-stat-${sinDatos ? "azul" : getColorClass(reporte.promedio_general)}`}>
                 <i className="bi bi-star-fill"></i>
               </div>
               <div className="home-stat-info">
-                <span className="home-stat-num">{formatPromedio(reporte.promedio_general)}</span>
+                <span className="home-stat-num">
+                  {sinDatos ? "0%" : formatPromedio(reporte.promedio_general)}
+                </span>
                 <span className="home-stat-label">Desempeño general</span>
               </div>
             </div>
@@ -463,7 +603,7 @@ function Reportes() {
                 <i className="bi bi-clipboard-check"></i>
               </div>
               <div className="home-stat-info">
-                <span className="home-stat-num">{reporte.total_evaluaciones}</span>
+                <span className="home-stat-num">{reporte.total_evaluaciones || 0}</span>
                 <span className="home-stat-label">Evaluaciones</span>
               </div>
             </div>
@@ -473,7 +613,7 @@ function Reportes() {
                 <i className="bi bi-people"></i>
               </div>
               <div className="home-stat-info">
-                <span className="home-stat-num">{reporte.instructores_evaluados}</span>
+                <span className="home-stat-num">{reporte.instructores_evaluados || 0}</span>
                 <span className="home-stat-label">Instructores Evaluados</span>
               </div>
             </div>
@@ -485,10 +625,10 @@ function Reportes() {
               <h3><i className="bi bi-bar-chart-line"></i> Desempeño por Instructor</h3>
             </div>
             <div className="home-card-body">
-              {reporte.detalle_instructores.length === 0 ? (
+              {!reporte.detalle_instructores?.length ? (
                 <div className="home-vacio">
                   <i className="bi bi-inbox"></i>
-                  <p>No hay datos para mostrar.</p>
+                  <p>{sinDatos ? mensajeSinDatos() : "No hay datos para mostrar."}</p>
                 </div>
               ) : (
                 <div style={{ overflowX: "auto" }}>
@@ -518,7 +658,7 @@ function Reportes() {
                         const badgeStyle = getBadgeStyle(inst.promedio);
                         const barGradient = getBarGradient(inst.promedio);
                         const promedioFormateado = formatPromedio(inst.promedio);
-                        const porcentajeBarra = Math.min((inst.promedio > 5 ? inst.promedio : ((inst.promedio - 1) / 4) * 100), 100);
+                        const porcentajeBarra = aPorcentaje(inst.promedio);
 
                         return (
                           <tr

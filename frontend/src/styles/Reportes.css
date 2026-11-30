@@ -1,0 +1,75 @@
+/* Página de Reportes: filtros y estado "sin evaluaciones" */
+.reportes-filtros-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.reportes-filtros-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #f3f4f6;
+  font-size: 0.85rem;
+  color: #4b5563;
+}
+
+.reportes-filtros-pie i {
+  color: #39a900;
+  margin-right: 4px;
+}
+
+.reportes-filtros-pie button {
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  color: #374151;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.reportes-filtros-pie button:hover {
+  background: #f3f4f6;
+}
+
+.reportes-sin-datos {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+}
+
+.reportes-sin-datos i {
+  font-size: 1.2rem;
+  margin-top: 2px;
+}
+
+.reportes-sin-datos p {
+  margin: 2px 0 0;
+  font-size: 0.9rem;
+}
+
+.reportes-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 900px) {
+  .reportes-filtros-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .reportes-stats {
+    grid-template-columns: 1fr !important;
+  }
+}
