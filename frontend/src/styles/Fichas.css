@@ -563,8 +563,6 @@
    FIX: botones de las tarjetas de fichas
    (el texto se partía letra por letra)
    ============================================ */
-
-/* Tarjetas un poco más anchas: máximo 4 por fila en pantallas grandes */
 .grid-fichas {
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
 }
@@ -578,10 +576,10 @@
 
 .acciones button {
   flex: 1 1 0;
-  min-width: max-content;   /* nunca más angosto que su texto */
+  min-width: max-content;
   height: 40px;
   padding: 0 12px;
-  white-space: nowrap;      /* el texto no se parte */
+  white-space: nowrap;
   font-size: 0.85rem;
   line-height: 1;
 }
@@ -590,14 +588,6 @@
   flex-shrink: 0;
 }
 
-/* Tarjeta muy angosta: "Ver detalle" ocupa toda la fila y los otros dos van debajo */
-@container (max-width: 300px) {
-  .acciones button:first-child {
-    flex-basis: 100%;
-  }
-}
-
-/* Celular: un botón por fila */
 @media (max-width: 576px) {
   .grid-fichas {
     grid-template-columns: 1fr;
@@ -606,5 +596,121 @@
   .acciones button {
     flex: 1 1 100%;
     min-width: 0;
+  }
+}
+
+/* ============================================
+   Lista de aprendices en "Detalle de la Ficha"
+   Computador: tabla. Celular: una tarjeta por aprendiz.
+   ============================================ */
+.lista-aprendices-ficha {
+  max-height: 360px;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.tabla-aprendices-ficha {
+  width: 100%;
+  margin: 0;
+}
+
+.tabla-aprendices-ficha td,
+.tabla-aprendices-ficha th {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.tabla-aprendices-ficha .acciones-tabla {
+  white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+  .lista-aprendices-ficha {
+    max-height: 60vh;
+    overflow-x: hidden;
+    border: none;
+    padding: 2px;
+  }
+
+  .lista-aprendices-ficha .tabla-aprendices-ficha {
+    display: block !important;
+    overflow: visible !important;
+    table-layout: auto;
+  }
+
+  .tabla-aprendices-ficha thead {
+    display: none;
+  }
+
+  .tabla-aprendices-ficha tbody,
+  .tabla-aprendices-ficha tr,
+  .tabla-aprendices-ficha td {
+    display: block;
+    width: 100% !important;
+  }
+
+  .tabla-aprendices-ficha tr {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 10px 14px;
+    margin-bottom: 10px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  }
+
+  .tabla-aprendices-ficha td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0 !important;
+    border: none !important;
+    text-align: right;
+    white-space: normal !important;
+    font-size: 0.9rem !important;
+  }
+
+  .tabla-aprendices-ficha td::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-weight: 700;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #6b7280;
+    text-align: left;
+  }
+
+  /* El nombre va como título de la tarjeta */
+  .tabla-aprendices-ficha td:first-child {
+    font-weight: 700;
+    font-size: 1rem !important;
+    color: #1a3c28;
+    text-align: left;
+    padding-bottom: 8px !important;
+    border-bottom: 1px solid #f3f4f6 !important;
+    margin-bottom: 4px;
+  }
+
+  .tabla-aprendices-ficha td:first-child::before {
+    display: none;
+  }
+
+  .tabla-aprendices-ficha td.acciones-tabla {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 10px !important;
+  }
+
+  .tabla-aprendices-ficha td.acciones-tabla::before {
+    display: none;
+  }
+
+  .tabla-aprendices-ficha td.acciones-tabla .btn {
+    min-height: 38px;
+    min-width: 44px;
   }
 }

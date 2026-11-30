@@ -1215,8 +1215,8 @@ function Fichas() {
                   <p className="text-muted">Esta ficha no tiene aprendices. Usa la carga masiva CSV.</p>
                 )}
                 {!cargandoDetalle && aprendicesFicha.length > 0 && (
-                  <div style={{ maxHeight: 320, overflowY: "auto", overflowX: "hidden", border: "1px solid #e5e7eb", borderRadius: 8 }}>
-                    <table className="tabla-simple" style={{ width: "100%", margin: 0 }}>
+                  <div className="lista-aprendices-ficha">
+                    <table className="tabla-simple tabla-aprendices-ficha">
                       <thead>
                         <tr>
                           <th>Nombre</th>
@@ -1229,14 +1229,14 @@ function Fichas() {
                       <tbody>
                         {aprendicesFicha.map((a) => (
                           <tr key={a.id_aprendiz} style={{ opacity: a.activo ? 1 : 0.65 }}>
-                            <td>{a.nombre} {a.apellido}</td>
-                            <td style={{ fontSize: "0.85rem" }}>{a.correo}</td>
-                            <td>
+                            <td data-label="Nombre">{a.nombre} {a.apellido}</td>
+                            <td data-label="Correo" style={{ fontSize: "0.85rem" }}>{a.correo}</td>
+                            <td data-label="Estado">
                               <span className={`estado-badge ${a.activo ? "activo" : "inactivo"}`}>
                                 {a.activo ? "Activo" : "Inactivo"}
                               </span>
                             </td>
-                            <td style={{ fontSize: "0.8rem" }}>
+                            <td data-label="Correo acceso" style={{ fontSize: "0.8rem" }}>
                               {a.credenciales_enviadas ? (
                                 <span style={{ color: "#15803d", fontWeight: 600 }} title="Ya se enviaron credenciales">
                                   <i className="bi bi-envelope-check-fill"></i> Enviado
@@ -1247,7 +1247,7 @@ function Fichas() {
                                 </span>
                               )}
                             </td>
-                            <td className="acciones-tabla" style={{ whiteSpace: "nowrap" }}>
+                            <td className="acciones-tabla" data-label="Acciones">
                               <button
                                 type="button"
                                 className="btn btn-sm btn-outline-primary"
