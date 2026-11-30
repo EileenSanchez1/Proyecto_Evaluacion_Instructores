@@ -13,9 +13,9 @@
   gap: 10px;
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px solid #f3f4f6;
+  border-top: 1px solid #e3fddc;
   font-size: 0.85rem;
-  color: #4b5563;
+  color: #355730;
 }
 
 .reportes-filtros-pie i {
@@ -24,9 +24,9 @@
 }
 
 .reportes-filtros-pie button {
-  border: 1px solid #e5e7eb;
-  background: #f9fafb;
-  color: #374151;
+  border: 1px solid #e3fddc;
+  background: #e3fddc;
+  color: #355730;
   border-radius: 8px;
   padding: 6px 12px;
   font-weight: 600;
