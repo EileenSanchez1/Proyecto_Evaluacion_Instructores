@@ -237,20 +237,16 @@ ADMIN_INITIAL_PASSWORD=********
 
 En desarrollo, el proyecto contempla valores predeterminados para el administrador. Se recomienda configurar credenciales propias y no publicar las contraseñas.
 
-### 6.2. Ejemplos de acceso por rol
+### 6.2. Datos para acceder por rol y probar
 
 El sistema contempla los siguientes roles de acceso:
 
 | Rol | Correo o usuario | Contraseña |
 |:---|:---|:---|
-| 👤 Administrador 1 | ******** | ******** |
-| 👤 Administrador 2 | ******** | ******** |
-| 👨‍🏫 Instructor | ******** | ******** |
-| 🎓 Aprendiz | ******** | ******** |
-
-> *⚠️ Importante*
->
-> Los correos de instructor y aprendiz son ilustrativos; deben sustituirse por cuentas de prueba autorizadas. Las contraseñas reales se consultan únicamente en el canal privado del equipo. No se garantiza el acceso con los datos ilustrativos.
+| 👤 Administrador 1 | mariapaulareina1803@gmail.com | ******** |
+| 👤 Administrador 2 | essg34682735@soy.sena.edu.co | ******** |
+| 👨‍🏫 Instructor | armando@sena.edu.co | ******** |
+| 🎓 Aprendiz | snietocol@gmail.com | ******** |
 
 ### 6.3. Verificación por correo electrónico
 
