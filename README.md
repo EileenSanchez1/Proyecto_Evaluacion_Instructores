@@ -1,264 +1,174 @@
-# Sistema de Evaluación de Instructores
+📚 Sistema de Evaluación de Instructores
+Sistema web para la evaluación de instructores del SENA, desarrollado con FastAPI (Backend), React + Vite (Frontend) y PostgreSQL (Base de Datos).
 
-Sistema web para la evaluación de instructores del SENA, desarrollado con **FastAPI** (Backend), **React + Vite** (Frontend) y **PostgreSQL** (Base de Datos).
+Permite a los aprendices evaluar a sus instructores mediante encuestas estructuradas, gestionar fichas de formación, instructores y competencias, y generar reportes de evaluación.
 
-Permite a los aprendices evaluar a sus instructores mediante encuestas estructuradas, gestionar fichas de formación, instructores, competencias y generar reportes de evaluación.
+🛠️ 1. Requisitos previos
+Antes de comenzar, asegúrate de tener instalado:
 
----
+🐍 Python
+Versión recomendada: 3.11 o superior.
 
-## 📋 Requisitos Previos
+https://www.python.org/downloads/
 
-Antes de comenzar, asegúrate de tener instalado en tu equipo:
+🟢 Node.js
+Versión recomendada: 22 LTS o superior.
 
-| Software | Versión recomendada | Descarga |
-| --- | --- | --- |
-| **Python** | 3.10 o superior | [python.org](https://www.python.org/downloads/) |
-| **Node.js** | 18.0 o superior | [nodejs.org](https://nodejs.org/) |
-| **PostgreSQL** | 15 o superior | [postgresql.org](https://www.postgresql.org/download/) |
-| **Git** | Última versión | [git-scm.com](https://git-scm.com/downloads) |
+https://nodejs.org/en/download
 
----
+📦 npm
+Versión recomendada: Incluido con Node.js.
 
-## 📁 Estructura del Proyecto
+🔧 Git
+Versión recomendada: Última versión.
 
-```text
-Proyecto_Evaluacion_Instructores/
-├── backend/                  ← Servidor FastAPI
-│   ├── main.py               ← Punto de entrada de la aplicación
-│   ├── database.py           ← Configuración de la base de datos
-│   ├── requirements.txt      ← Dependencias de Python
-│   ├── .env                  ← Variables de entorno (crear manualmente)
-│   ├── app/                  ← Estructura del backend (routers, models, schemas)
-│   └── venv/                 ← Entorno virtual
-├── frontend/                 ← Interfaz de usuario en React (Vite)
-│   ├── src/                  ← Componentes y vistas
-│   ├── package.json          ← Dependencias de Node.js / React
-│   └── node_modules/         
-├── documentacion/            ← Diagramas y documentación técnica
-└── README.md                 ← Este archivo
+https://git-scm.com/downloads
 
-```
+🐘 PostgreSQL
+Versión recomendada: 15 o superior (opcional si se usa SQLite).
 
----
+https://www.postgresql.org/download/
 
-## 🚀 Instalación y Configuración Inicial
+Para comprobar que las herramientas están instaladas, ejecuta en la terminal:
 
-### 1. Clonar el repositorio
+python --version
+node --version
+npm --version
+git --version
+📥 2. Clonar el repositorio
+Abre una terminal y ejecuta:
 
-```bash
 git clone https://github.com/EileenSanchez1/Proyecto_Evaluacion_Instructores.git
+Ingresa a la carpeta del proyecto:
+
 cd Proyecto_Evaluacion_Instructores
+📂 3. Estructura del proyecto
+La estructura general del repositorio es:
 
-```
+Proyecto_Evaluacion_Instructores/
+│
+├── backend/
+│   ├── main.py
+│   ├── app/
+│   ├── Dockerfile
+│   └── ...
+│
+├── frontend/
+│   ├── src/
+│   ├── package.json
+│   ├── vite.config.js
+│   └── vercel.json
+│
+├── requirements.txt
+├── docker-compose.yml
+└── README.md
+📌 Descripción de las carpetas principales:
+backend/: contiene el servidor, las rutas, los modelos y la lógica del sistema.
 
----
+frontend/: contiene la interfaz gráfica desarrollada con React y Vite.
 
-### 2. Configurar el Backend (Python / FastAPI)
+requirements.txt: contiene las dependencias de Python.
 
-1. **Entra a la carpeta backend:**
-```bash
+docker-compose.yml: permite levantar los servicios configurados mediante Docker.
+
+README.md: documentación del proyecto.
+
+⚙️ 4. Configuración y ejecución del Backend
+El backend está desarrollado con FastAPI y se encarga de procesar las solicitudes, gestionar la información y comunicarse con la base de datos.
+
+4.1. Crear el entorno virtual
+Desde la carpeta principal del proyecto, ejecuta:
+
+Windows:
+
 cd backend
-
-```
-
-
-2. **Crear y activar el entorno virtual:**
-* **Windows (PowerShell):**
-```powershell
 python -m venv venv
-.\venv\Scripts\Activate
+4.2. Activar el entorno virtual
+En Windows PowerShell:
 
-```
+.\venv\Scripts\Activate.ps1
+Si utilizas CMD:
 
+venv\Scripts\activate
+4.3. Instalar las dependencias
+Desde la carpeta backend, ejecuta:
 
-* **Windows (Git Bash):**
-```bash
-source venv/Scripts/activate
+pip install -r ..\requirements.txt
+4.4. Configurar las variables de entorno
+El proyecto permite configurar la conexión a PostgreSQL mediante un archivo .env.
 
-```
+Crea un archivo llamado .env dentro de la carpeta backend:
 
+backend/.env
 
+Agrega las siguientes variables y reemplaza los valores por los datos de tu instalación:
 
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=evaluacion_instructores
+DB_USER=postgres
+DB_PASSWORD=********
+DB_SSLMODE=prefer
+SQL_ECHO=false
 
-3. **Instalar dependencias:**
-```bash
-pip install -r requirements.txt
-pip install python-multipart python-dotenv
+ADMIN_EMAIL=********
+ADMIN_INITIAL_PASSWORD=********
+Importante:
 
-```
+La base de datos debe existir previamente en PostgreSQL.
 
+Los datos de conexión deben coincidir con los configurados en tu equipo.
 
-4. **Crear el archivo `.env`:**
-Crea un archivo llamado `.env` dentro de la carpeta `backend` (al mismo nivel que `main.py`) con el siguiente contenido:
-```env
-DATABASE_URL=postgresql+psycopg2://postgres:CONTRASEÑA@localhost:5432/evaluacion_instructores
+No compartas el archivo .env ni subas contraseñas al repositorio.
 
-```
+Si no están configuradas todas las variables principales de PostgreSQL, el proyecto utiliza SQLite como alternativa para desarrollo.
 
+4.5. Ejecutar el servidor
+Desde la carpeta backend, con el entorno virtual activado:
 
-> ⚠️ **Reemplaza `CONTRASEÑA**` por la clave real de tu usuario `postgres` en PostgreSQL.
-
-
-
----
-
-### 3. Configurar el Frontend (React + Vite)
-
-Abre la carpeta `frontend` e instala los paquetes necesarios:
-
-```bash
-cd ../frontend
-npm install
-
-```
-
----
-
-## 🖥️ Ejecución del Proyecto (3 Terminales)
-
-Para ejecutar el sistema completo se requieren **3 terminales o consolas independientes**:
-
----
-
-### 🖥️ CONSOLA 1 — Base de Datos (PostgreSQL)
-
-Verifica que el servicio de PostgreSQL esté iniciado:
-
-```powershell
-# En PowerShell
-net start postgresql-x64-17
-
-```
-
-*(Opcional)* Puedes conectarte para crear o verificar la base de datos `evaluacion_instructores`:
-
-```powershell
-& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres
-
-```
-
-```sql
-CREATE DATABASE evaluacion_instructores;
-\c evaluacion_instructores
-\dt
-\q
-
-```
-
----
-
-### 🖥️ CONSOLA 2 — Backend (FastAPI)
-
-1. Ve a la carpeta backend y activa el entorno virtual:
-```powershell
-cd C:\Proyecto_Evaluacion_Instructores\backend
-.\venv\Scripts\Activate
-
-```
-
-
-2. Inicia el servidor del backend:
-```powershell
 uvicorn main:app --reload
+Si todo funciona correctamente, el servidor estará disponible en:
 
-```
+Backend: http://127.0.0.1:8000
 
+Documentación de la API: http://127.0.0.1:8000/docs
 
-3. El servidor iniciará en: `[http://127.0.0.1:8000](http://127.0.0.1:8000)`
-4. La documentación de la API estará disponible en: `[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)`
+Estado del servidor: http://127.0.0.1:8000/health
 
----
+La documentación de FastAPI permite consultar y probar los endpoints disponibles.
 
-### 🖥️ CONSOLA 3 — Frontend (React)
+💻 5. Configuración y ejecución del Frontend
+El frontend está desarrollado con React y Vite. Se encarga de mostrar la interfaz con la que interactúan los usuarios.
 
-1. Ve a la carpeta frontend:
-```powershell
-cd C:\Proyecto_Evaluacion_Instructores\frontend
+Abre una segunda terminal, sin cerrar el backend.
 
-```
+5.1. Ingresar a la carpeta
+Desde la carpeta principal:
 
+cd frontend
+5.2. Instalar las dependencias
+npm install
+5.3. Configurar la dirección del backend
+Crea un archivo .env dentro de la carpeta frontend con el siguiente contenido:
 
-2. Inicia el servidor de desarrollo de React:
-```powershell
+VITE_API_URL=http://127.0.0.1:8000
+Esta variable indica al frontend dónde se encuentra el servidor backend.
+
+5.4. Ejecutar el frontend
 npm run dev
+Vite mostrará una dirección local. Generalmente será:
 
-```
+http://localhost:5173
 
+Abre esa dirección en el navegador para utilizar el sistema.
 
-3. La interfaz web abrirá normalmente en: `http://localhost:5173` (o el puerto indicado por Vite).
+5.5. Otros comandos disponibles
+Generar la versión de producción:
 
----
+npm run build
+Ejecutar el análisis del código:
 
-## 🔑 Paso Obligatorio Inicial: Crear la primera Ficha
+npm run lint
+Previsualizar la versión de producción:
 
-> ⚠️ **IMPORTANTE:** Para que un **Aprendiz** pueda registrarse desde la interfaz de React, **debe existir al menos una Ficha registrada previamente en el sistema**.
-
-Para crear la primera Ficha, realiza los siguientes pasos desde la API en Swagger (`[http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)`):
-
-1. **Obtener Token de Administrador:**
-* Abre el endpoint `POST /login/`.
-* Ingresa las credenciales por defecto del sistema:
-* **Correo:** `admin@evaluacion.com`
-* **Contraseña:** `Admin12345`
-
-
-* Haz clic en **Execute** y copia el texto del `access_token` generado en la respuesta.
-
-
-2. **Autorizar el Token en Swagger:**
-* Ve a la parte superior derecha de la página `/docs` y haz clic en el botón verde **Authorize**.
-* Pega el `access_token` en el campo **Value:** (sin la palabra `Bearer`).
-* Haz clic en **Authorize** y luego en **Close**.
-
-
-3. **Crear la Ficha:**
-* Despliega el endpoint **`POST /fichas/`**.
-* Haz clic en **Try it out** y envía los datos de la nueva ficha (ej. número de ficha y programa de formación).
-* Haz clic en **Execute**.
-
-
-
-¡Listo! Una vez creada la ficha desde la API, ya puedes ir a la **interfaz web de React**, registrar un nuevo Aprendiz seleccionando dicha ficha e iniciar sesión normalmente.
-
----
-
-## 📊 Orden recomendado de ejecución
-
-```text
-1. Iniciar servicio de PostgreSQL
-        ↓
-2. Ejecutar FastAPI en la Consola Backend (uvicorn main:app --reload)
-        ↓
-3. Ejecutar React en la Consola Frontend (npm run dev)
-        ↓
-4. Abrir Swagger (http://127.0.0.1:8000/docs)
-        ↓
-5. Hacer login como admin@evaluacion.com y autorizar el Token en Swagger
-        ↓
-6. Crear una Ficha mediante el endpoint POST /fichas/
-        ↓
-7. Ir a la interfaz web de React y Registrar un Aprendiz asociado a la Ficha creada
-        ↓
-8. Iniciar sesión en la interfaz web con la cuenta del Aprendiz
-
-```
-
----
-
-## 🛠️ Solución de Problemas (Troubleshooting)
-
-| Problema | Causa probable | Solución |
-| --- | --- | --- |
-| `RuntimeError: Form data requires python-multipart` | Falta la librería para procesar formularios | Ejecutar `pip install python-multipart` |
-| `Token '-U' inesperado` | Error de sintaxis en PowerShell al llamar `psql` | Usar el operador `&`: `& "C:\Program Files\PostgreSQL\17\bin\psql.exe" -U postgres` |
-| `401 Unauthorized` al crear Fichas | No se ha enviado o autorizado el token de acceso | Iniciar sesión en `POST /login/`, copiar el token y pegarlo en el botón **Authorize** de Swagger |
-| Error al registrar Aprendiz en la Web | No existe ninguna ficha creada en la base de datos | Crear primero una Ficha desde Swagger (`POST /fichas/`) |
-| `Connection refused` | El servicio de PostgreSQL está detenido | Iniciar con `net start postgresql-x64-17` |
-
----
-
-## 🛠️ Tecnologías utilizadas
-
-* **Backend:** Python, FastAPI, SQLModel, SQLAlchemy, Uvicorn, Python-dotenv, Python-multipart.
-* **Frontend:** React, Vite, Node.js.
-* **Base de Datos:** PostgreSQL (o SQLite para pruebas persitentes).
+npm run preview
