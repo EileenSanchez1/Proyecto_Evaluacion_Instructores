@@ -222,3 +222,235 @@ Abre esa dirección en el navegador para utilizar el sistema.
 
 ---
 
+## 🔐 6. Configuración del administrador
+
+El sistema contempla un proceso de autenticación para el administrador que incluye la verificación mediante un código enviado por correo electrónico.
+
+### 6.1. Variables iniciales de administración
+
+Las variables iniciales de administración son:
+
+env
+ADMIN_EMAIL=********
+ADMIN_INITIAL_PASSWORD=********
+
+
+En desarrollo, el proyecto contempla valores predeterminados para el administrador. Se recomienda configurar credenciales propias y no publicar las contraseñas.
+
+### 6.2. Ejemplos de acceso por rol
+
+El sistema contempla los siguientes roles de acceso:
+
+| Rol | Correo o usuario | Contraseña |
+|:---|:---|:---|
+| 👤 Administrador 1 | ******** | ******** |
+| 👤 Administrador 2 | ******** | ******** |
+| 👨‍🏫 Instructor | ******** | ******** |
+| 🎓 Aprendiz | ******** | ******** |
+
+> *⚠️ Importante*
+>
+> Los correos de instructor y aprendiz son ilustrativos; deben sustituirse por cuentas de prueba autorizadas. Las contraseñas reales se consultan únicamente en el canal privado del equipo. No se garantiza el acceso con los datos ilustrativos.
+
+### 6.3. Verificación por correo electrónico
+
+El sistema contempla diferentes alternativas para el envío de códigos:
+
+- Google Apps Script.
+- SMTP de Gmail.
+- Resend.
+
+*Configuración de SMTP*
+
+Para utilizar SMTP se deben configurar las siguientes variables:
+
+env
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=********
+SMTP_PASSWORD=********
+SMTP_FROM=********
+SMTP_FROM_NAME=Sistema de Evaluación de Instructores
+
+
+El correo remitente corresponde a la cuenta oficial de Evaluación de Instructores. Sustituye el marcador por la dirección exacta compartida por el equipo (pendiente de confirmar).
+
+> *📌 Nota*
+>
+> En Gmail se recomienda utilizar una contraseña de aplicación, no la contraseña habitual de la cuenta.
+
+*Modo de depuración*
+
+Para pruebas locales existe una opción de depuración que permite mostrar códigos cuando el envío de correo falla:
+
+env
+ALLOW_SHOW_ADMIN_CODE=true
+
+
+> *⚠️ Advertencia de seguridad*
+>
+> Esta opción debe utilizarse únicamente en desarrollo y nunca dejarse habilitada en producción.
+
+---
+
+## ▶️ 7. Ejecución del proyecto
+
+Para trabajar con el sistema, se necesitan dos terminales abiertas.
+
+### Terminal 1: Backend
+
+Ejecuta los siguientes comandos:
+
+powershell
+cd backend
+.\venv\Scripts\Activate.ps1
+uvicorn main:app --reload
+
+
+### Terminal 2: Frontend
+
+Abre una segunda terminal y ejecuta:
+
+bash
+cd frontend
+npm run dev
+
+
+### Verificación del funcionamiento
+
+Después de iniciar ambos servicios:
+
+1. Abre [http://localhost:5173](http://localhost:5173) en el navegador.
+2. Verifica que el backend esté activo en [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health).
+3. Utiliza la interfaz del sistema.
+4. Si necesitas consultar o probar las rutas de la API, ingresa a [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+
+---
+
+## 🐘 8. Configuración de PostgreSQL
+
+Para utilizar PostgreSQL, sigue los siguientes pasos:
+
+1. Instala PostgreSQL.
+2. Abre pgAdmin o la consola de PostgreSQL.
+3. Crea una base de datos llamada evaluacion_instructores.
+4. Configura las variables de conexión en backend/.env.
+5. Inicia el backend.
+
+### Ejemplo de configuración
+
+Agrega los siguientes datos al archivo backend/.env:
+
+env
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=evaluacion_instructores
+DB_USER=postgres
+DB_PASSWORD=********
+
+
+> *📌 Nota*
+>
+> Si no se configura correctamente la conexión a PostgreSQL, el proyecto puede utilizar SQLite como alternativa de desarrollo.
+
+---
+
+## 🐳 9. Ejecución mediante Docker
+
+El repositorio incluye configuración para Docker Compose.
+
+### Pasos para ejecutar Docker
+
+1. Instala Docker Desktop.
+2. Asegúrate de que Docker esté iniciado.
+3. Configura las variables de entorno requeridas en backend/.env.
+4. Desde la carpeta principal del proyecto, ejecuta:
+
+bash
+docker compose up --build
+
+
+### Detener los servicios
+
+Para detener los servicios ejecuta:
+
+bash
+docker compose down
+
+
+### Eliminar los servicios y volúmenes de datos
+
+Para detener los servicios y eliminar también los volúmenes de datos, ejecuta:
+
+bash
+docker compose down -v
+
+
+> *⚠️ Importante*
+>
+> La configuración de Docker Compose contempla los servicios de backend y PostgreSQL. El frontend debe ejecutarse por separado con Vite, siguiendo los pasos de la sección 5.
+
+---
+
+## ⚠️ 10. Solución de problemas frecuentes
+
+A continuación, se presentan algunos problemas comunes durante la instalación y ejecución del proyecto, junto con sus posibles soluciones.
+
+| Problema | Posible solución |
+|:---|:---|
+| python no se reconoce | Verifica que Python esté instalado y agregado al PATH. |
+| npm no se reconoce | Instala Node.js y reinicia la terminal. |
+| Error al activar el entorno virtual | Ejecuta PowerShell como usuario y revisa la política de ejecución de scripts. |
+| Error al instalar dependencias | Verifica que el entorno virtual esté activado y que exista requirements.txt. |
+| Error de conexión con PostgreSQL | Revisa el nombre de la base de datos, usuario, contraseña y puerto. |
+| El frontend no se conecta al backend | Comprueba que el backend esté activo y que VITE_API_URL tenga la dirección correcta. |
+| No se reciben códigos por correo | Revisa la configuración SMTP o el proveedor de correo. |
+| El puerto está ocupado | Cierra el proceso que lo utiliza o configura otro puerto. |
+
+---
+
+## 💻 11. Tecnologías utilizadas
+
+El proyecto utiliza diferentes tecnologías para el desarrollo del backend, frontend, gestión de datos y control de versiones.
+
+| Tecnología | Descripción |
+|:---|:---|
+| 🐍 *Python* | Lenguaje del backend. |
+| ⚡ *FastAPI* | Desarrollo de servicios y API REST. |
+| 🗃️ *SQLModel* | Modelado y manejo de datos. |
+| 🐘 *PostgreSQL* | Sistema de gestión de bases de datos. |
+| 📦 *SQLite* | Alternativa de almacenamiento para desarrollo. |
+| ⚛️ *React* | Construcción de la interfaz de usuario. |
+| ⚡ *Vite* | Herramienta de desarrollo del frontend. |
+| 🟨 *JavaScript* | Lenguaje de programación del frontend. |
+| 🐳 *Docker* | Contenedorización y ejecución de servicios. |
+| 🔧 *Git y GitHub* | Control de versiones y alojamiento del código. |
+
+---
+
+## 🛡️ 12. Seguridad
+
+Para mantener la seguridad del proyecto, se deben tener en cuenta las siguientes recomendaciones:
+
+- No publiques archivos .env.
+- Las credenciales reales y los datos sensibles se comparten únicamente por el canal privado autorizado del equipo.
+- No compartas contraseñas ni credenciales de administrador.
+- Utiliza contraseñas seguras.
+- Configura correctamente los orígenes permitidos en CORS para producción.
+- No habilites las opciones de depuración de códigos en producción.
+- Desactiva RESET_ADMIN_PASSWORD después de utilizarlo, si fue necesario para restablecer la contraseña.
+- Utiliza credenciales y configuraciones diferentes para desarrollo y producción.
+
+> *🔒 Recomendación*
+>
+> Mantén protegidas las credenciales y variables de entorno para evitar exponer información sensible del sistema.
+
+---
+
+## 🔗 13. Repositorio
+
+Puedes consultar el código fuente y los archivos del proyecto en el siguiente repositorio:
+
+<https://github.com/EileenSanchez1/Proyecto_Evaluacion_Instructores.git>
+
+*Proyecto desarrollado como parte del proceso formativo del SENA.* 💚
